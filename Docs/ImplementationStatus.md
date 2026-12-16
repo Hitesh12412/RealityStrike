@@ -17,15 +17,15 @@ The first compile identified an ambiguous SafeArea reference. The Editor generat
 |---|---|
 | powershell -NoProfile -ExecutionPolicy Bypass -File .\M0.ps1 EditMode | 3 passed, 0 failed |
 | powershell -NoProfile -ExecutionPolicy Bypass -File .\M0.ps1 PlayMode | 1 passed, 0 failed. Bootstrap reached MainMenu and found the launch text and font. |
-| powershell -NoProfile -ExecutionPolicy Bypass -File .\M0.ps1 Install | Pending an authorized USB phone. See DeviceTestMatrix.md. |
+| powershell -NoProfile -ExecutionPolicy Bypass -File .\M0.ps1 Install | Passed on Redmi A5, Android 15. The launch screen also passed resume and cold restart checks. |
 
 ## Gate
 
-M0 remains open until the launch screen is verified on a phone. No M1 features have been implemented. The Editor test does not validate mobile rendering, physical cutouts, permission behavior or device performance. iOS was not built or tested.
+M0 passed on 16 December 2026. The compiled development APK installed and displayed the expected landscape screen on a physical phone. See [device checks](DeviceTestMatrix.md) for test conditions and AR compatibility. Offline relaunch and iOS remain untested. No M1 features have been implemented.
 
 ## Final Android artifact
 
-powershell -NoProfile -ExecutionPolicy Bypass -File .\M0.ps1 Build exited 0. Unity produced Builds/Android/RealityStrike-dev.apk (57,292,968 bytes). Android SDK apksigner verified v2 signing. aapt confirmed com.hksut.realitystrike 0.0.1, min 26, target 36, arm64-v8a. The manifest declares CAMERA and INTERNET. M0 does not start a camera or LAN session. adb devices -l found no phone.
+powershell -NoProfile -ExecutionPolicy Bypass -File .\M0.ps1 Build exited 0. Unity produced Builds/Android/RealityStrike-dev.apk (57,292,968 bytes). Android SDK apksigner verified v2 signing. aapt confirmed com.hksut.realitystrike 0.0.1, min 26, target 36, arm64-v8a. The manifest declares CAMERA and INTERNET. M0 does not start a camera or LAN session. The SHA-256 matched before USB installation.
 
 SHA-256 DF5988ABB508ACEB01D837179BE1B89DD58500084B6F6B7B25E9C3DDD6C9BC9E
 
