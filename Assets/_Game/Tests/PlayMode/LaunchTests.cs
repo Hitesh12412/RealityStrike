@@ -57,7 +57,7 @@ namespace RealityStrike.Tests
         }
 
         // Only render the synthetic Editor scene. Never sample a handset camera.
-        internal static IEnumerator Preview(string name)
+        internal static IEnumerator Preview(string name, float waitSeconds = .45f)
         {
 #if UNITY_EDITOR
             if (!System.Environment.GetCommandLineArgs().Contains("-trainingPreview")) yield break;
@@ -80,7 +80,7 @@ namespace RealityStrike.Tests
                     backdrop.rectTransform.sizeDelta = new Vector2(1800,1000);
                     backdrop.enabled = true;
                 }
-                yield return new WaitForSeconds(.45f);
+                yield return new WaitForSeconds(waitSeconds);
                 RenderTexture.active = output;
                 pixels.ReadPixels(new Rect(0,0,output.width,output.height),0,0);
                 pixels.Apply();
@@ -112,7 +112,7 @@ namespace RealityStrike.Tests
                 yield return WaitForScene("MainMenu");
                 Click("LOADOUT");
                 yield return null;
-                foreach (var caption in new[]{"SUNBEAM","COMET M","STRIKER L"})
+                foreach (var caption in new[]{"SUNBEAM","COMET M","STRIKER L","VIPER 2011"})
                 {
                     Click(caption);
                     yield return null;
@@ -122,35 +122,64 @@ namespace RealityStrike.Tests
                 }
                 Click("EQUIP");
                 yield return null;
-                Assert.AreEqual(1,PlayerPrefs.GetInt(key));
+                Assert.AreEqual(3,PlayerPrefs.GetInt(key));
                 Click("CAMERA TRAINING");
                 yield return WaitForScene("ARGameplay");
                 var game = Object.FindAnyObjectByType<TrainingController>();
-                Assert.AreEqual(1,game.SelectedModel);
-                game.Fire(game.TargetScreen);
-                Click("Swap");
-                Assert.AreEqual(2,game.SelectedModel);
-                Assert.AreEqual(10,game.Round.Score);
-                Assert.AreEqual(29,game.Round.Ammo);
-                Click("Reload");
-                Click("Swap");
-                Assert.AreEqual(2,game.SelectedModel);
-                yield return new WaitForSeconds(1.65f);
-                yield return Preview("Comet");
+                Assert.AreEqual(3,game.SelectedModel);
+                Assert.AreEqual(3,game.AliveDroneCount); // Wave 1 spawns 3 world-anchored drones!
+                yield return Preview("Viper");
+                // Test firing Viper 2011 + verify camera stays untouched & muzzle flash/recoil fires cleanly
                 var pose = Camera.main.transform.rotation;
                 var model = Object.FindAnyObjectByType<BlasterView>();
                 var shell = model.transform.GetChild(0);
                 var rest = shell.localRotation;
-                game.FireCenter();
+                game.Fire(game.TargetScreen);
                 yield return null;
-                Assert.Greater(Quaternion.Angle(rest,shell.localRotation),5f);
+                Assert.Greater(Quaternion.Angle(rest,shell.localRotation),4f);
                 Assert.Less(Quaternion.Angle(pose,Camera.main.transform.rotation),.001f);
+                yield return Preview("ViperFire", 0.01f);
+                Assert.AreEqual(10,game.Round.Score);
+                Assert.AreEqual(29,game.Round.Ammo);
+                Assert.AreEqual(2,game.AliveDroneCount);
+                // Turn view right to bring off-screen right-side drone (68 deg) into screen & verify it becomes visible!
+                game.TurnViewForTest(68f, 0f);
+                yield return null;
+                yield return null;
+                var rightDroneScreen = game.GetSoloDroneScreen(2);
+                Assert.Greater(rightDroneScreen.z, 0f);
+                Assert.True(Camera.main.pixelRect.Contains(rightDroneScreen), $"Expected right drone on screen after turning right, got {rightDroneScreen}");
+                yield return Preview("DroneRight");
+                game.Fire(rightDroneScreen);
+                Assert.AreEqual(20,game.Round.Score);
+                // Test ADS iron sights
+                game.ToggleAim();
+                yield return new WaitForSeconds(.28f);
+                yield return Preview("ViperADS");
+                game.ToggleAim();
+                // Test canted tactical reload animation mid-way
+                Click("Reload");
+                Click("Swap");
+                Assert.AreEqual(3,game.SelectedModel);
+                yield return Preview("ViperReload", 0.85f);
+                yield return new WaitForSeconds(.85f);
+                // Cycle through loadout models without resetting round (2 shots fired -> reserve 90 -> 88!)
                 Click("Swap");
                 Assert.AreEqual(0,game.SelectedModel);
-                Assert.AreEqual(89,game.Round.Reserve);
+                Assert.AreEqual(88,game.Round.Reserve);
+                yield return Preview("Sunbeam");
                 Click("Swap");
                 Assert.AreEqual(1,game.SelectedModel);
                 yield return Preview("Striker");
+                game.ToggleAim();
+                yield return new WaitForSeconds(.28f);
+                yield return Preview("StrikerADS");
+                game.ToggleAim();
+                Click("Swap");
+                Assert.AreEqual(2,game.SelectedModel);
+                yield return Preview("Comet");
+                Click("Swap");
+                Assert.AreEqual(3,game.SelectedModel);
                 var trigger = GameObject.Find("Fire");
                 var pointer = new PointerEventData(EventSystem.current) { pointerId = 9 };
                 ExecuteEvents.Execute(trigger,pointer,ExecuteEvents.pointerDownHandler);

@@ -48,7 +48,7 @@ namespace RealityStrike.Presentation
             ui.Label(column, "SOLO    /    OFFLINE", Left, 189,266,260,40,22,Cyan,false,TextAnchor.MiddleLeft);
             ui.Label(column, "REALITY", Left, 271,169,550,150,110,Color.white,true,TextAnchor.MiddleLeft);
             ui.Label(column, "STRIKE", Left, 271,70,550,150,118,Orange,true,TextAnchor.MiddleLeft);
-            ui.Label(column, "Tap the drones before time runs out.", Left, 265,-38,520,50,27,IceText,false,TextAnchor.MiddleLeft);
+            ui.Label(column, "Turn to aim — drones stay pinned in place.", Left, 265,-38,540,50,25,IceText,false,TextAnchor.MiddleLeft);
 
             var start = ui.Button(column, "CAMERA TRAINING", Left, 196,-124,380,78,Cyan,Ink,()=>StartRound(false),28);
             var ar = ui.Button(column, "AR TRAINING", Left, 196,-221,380,78,Plate,Color.white,()=>StartRound(true),28);
@@ -76,10 +76,10 @@ namespace RealityStrike.Presentation
             Dim(help.transform);
             var card = Panel(help.transform,"Guide",Middle,0,0,800,536,Ink,24).transform;
             ui.Label(card,"HOW TO PLAY",Middle,0,190,680,86,54,Cyan,true);
-            ui.Label(card, "Stay still in a clear, private area. Only the floating drones score.\n\n" +
-                "Camera training overlays drones on your rear camera. AR training places them above a scanned floor on supported phones.\n\n" +
-                "Tap drones or hold FIRE. Tap the model name above RELOAD to switch. Escaped drones cost health. Images stay on this device.",
-                Middle,0,16,670,266,26,IceText,false,TextAnchor.MiddleLeft);
+            ui.Label(card, "Stay still in a clear, private area. Turn your phone left, right, or around to find all floating drones.\n\n" +
+                "Follow red edge arrows to spot off-screen targets. Aim or tap drones to destroy each wave. In Wi-Fi Duel, hit zones apply body-part damage (Head 40, Body 25, Stomach 20, Arm/Hand 10, Leg 12).\n\n" +
+                "Tap the weapon name above RELOAD to switch models. Images stay on this device.",
+                Middle,0,16,670,266,25,IceText,false,TextAnchor.MiddleLeft);
             ui.Button(card, "GOT IT", Middle,0,-185,340,70,Cyan,Ink,()=>help.SetActive(false));
             help.SetActive(false);
         }

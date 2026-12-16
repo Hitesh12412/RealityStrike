@@ -10,17 +10,17 @@ namespace RealityStrike.Effects
         public static AudioClip Shot(int style)
         {
             var random = new System.Random(211 + style * 37);
-            float duration = style == 2 ? .58f : style == 1 ? .36f : .40f;
+            float duration = style == 2 ? .58f : style == 3 ? .42f : style == 1 ? .36f : .40f;
             var samples = new float[(int)(Rate * duration)];
             float lp = 0f, hpPrev = 0f, phase = 0f, harmonic = 0f, sub = 0f;
-            int echo1 = (int)(Rate * (style == 2 ? .085f : .052f));
-            int echo2 = (int)(Rate * (style == 2 ? .145f : .095f));
+            int echo1 = (int)(Rate * (style == 2 ? .085f : style == 3 ? .062f : .052f));
+            int echo2 = (int)(Rate * (style == 2 ? .145f : style == 3 ? .115f : .095f));
 
             for (int i = 0; i < samples.Length; i++)
             {
                 float t = (float)i / Rate;
                 float noise = (float)(random.NextDouble() * 2.0 - 1.0);
-                lp += (noise - lp) * (style == 2 ? .22f : style == 1 ? .48f : .65f);
+                lp += (noise - lp) * (style == 2 ? .22f : style == 3 ? .42f : style == 1 ? .48f : .65f);
                 float high = noise - hpPrev;
                 hpPrev = noise * .75f;
                 float attack = Mathf.Min(1f, t * 3200f);
@@ -34,6 +34,17 @@ namespace RealityStrike.Effects
                     float plasma = (Mathf.Sin(phase) + .45f * Mathf.Sin(phase * 2.1f)) * Mathf.Exp(-t * 15f);
                     float shimmer = Mathf.Sin(harmonic) * Mathf.Exp(-t * 19f);
                     wave = .45f * crack + .58f * plasma + .32f * shimmer;
+                }
+                else if (style == 3) // Viper 2011: crisp tactical 9mm/.45 snap + heavy punch + slide cycle clack
+                {
+                    phase += 2f * Mathf.PI / Rate * (135f + 620f * Mathf.Exp(-t * 88f));
+                    sub += 2f * Mathf.PI / Rate * (68f + 110f * Mathf.Exp(-t * 48f));
+                    float crack = (noise * .92f + high * .78f) * Mathf.Exp(-t * 125f);
+                    float bark = lp * Mathf.Exp(-t * 28f) * 2.7f;
+                    float punch = (Mathf.Sin(phase) * .62f + Mathf.Sin(sub) * .78f) * Mathf.Exp(-t * 24f);
+                    float slideBack = t > .026f ? (high * .55f + Mathf.Sin(2f * Mathf.PI * 2650f * t) * .28f) * Mathf.Exp(-(t - .026f) * 165f) : 0f;
+                    float slideReturn = t > .068f ? (high * .42f + Mathf.Sin(2f * Mathf.PI * 1980f * t) * .24f) * Mathf.Exp(-(t - .068f) * 150f) : 0f;
+                    wave = .95f * crack + .78f * bark + .75f * punch + .52f * slideBack + .38f * slideReturn;
                 }
                 else if (style == 1) // Striker L: crisp 5.56 tactical carbine snap + bolt clack
                 {
@@ -68,7 +79,7 @@ namespace RealityStrike.Effects
             var random = new System.Random(91 + style * 29);
             float duration = 1.48f;
             var samples = new float[(int)(Rate * duration)];
-            float pitchBase = style == 0 ? 190f : style == 1 ? 155f : 115f;
+            float pitchBase = style == 0 ? 190f : style == 3 ? 215f : style == 1 ? 155f : 115f;
 
             for (int i = 0; i < samples.Length; i++)
             {
@@ -82,7 +93,7 @@ namespace RealityStrike.Effects
                 float magLock = Click(t - .98f, 110f) * (.55f * noise + .4f * Mathf.Sin(2f * Mathf.PI * 3100f * t));
                 // Stage 3: charging handle / bolt rack (1.14s pull, 1.26s forward slam)
                 float boltPull = Click(t - 1.14f, 75f) * (.52f * noise + .38f * Mathf.Sin(2f * Mathf.PI * (1850f - style * 240f) * t));
-                float boltSlam = Click(t - 1.26f, 65f) * (.72f * noise + .55f * Mathf.Sin(2f * Mathf.PI * (2200f - style * 350f) * t));
+                float boltSlam = Click(t - (style == 3 ? 1.24f : 1.26f), style == 3 ? 72f : 65f) * (.76f * noise + .58f * Mathf.Sin(2f * Mathf.PI * (style == 3 ? 2550f : 2200f - style * 350f) * t));
                 float energyCharge = style == 0
                     ? Env(t, .95f, 1.44f) * .22f * Mathf.Sin(2f * Mathf.PI * ((320f + 780f * (t - .95f)) * t))
                     : 0f;

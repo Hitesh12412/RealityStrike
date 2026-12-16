@@ -811,6 +811,8 @@ GameObject:
   - component: {fileID: 1380654531}
   - component: {fileID: 1380654530}
   - component: {fileID: 1380654529}
+  - component: {fileID: 1380654534}
+  - component: {fileID: 1380654533}
   m_Layer: 0
   m_Name: XR Origin
   m_TagString: Untagged
@@ -850,6 +852,8 @@ MonoBehaviour:
   session: {fileID: 310800413}
   planes: {fileID: 1380654531}
   rays: {fileID: 1380654530}
+  anchors: {fileID: 1380654534}
+  pointClouds: {fileID: 1380654533}
   preview: {fileID: 803072514}
 --- !u!114 &1380654530
 MonoBehaviour:
@@ -901,6 +905,38 @@ MonoBehaviour:
   m_CameraFloorOffsetObject: {fileID: 1119659886}
   m_RequestedTrackingOriginMode: 0
   m_CameraYOffset: 0
+--- !u!114 &1380654533
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1380654527}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ab0e80cee9cc1d44928bfe488dd1e2d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.XR.ARFoundation::UnityEngine.XR.ARFoundation.ARPointCloudManager
+  <trackablesChanged>k__BackingField:
+    m_PersistentCalls:
+      m_Calls: []
+  m_PointCloudPrefab: {fileID: 0}
+--- !u!114 &1380654534
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1380654527}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 728ad7fae8e460a4ba41265c7308d757, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.XR.ARFoundation::UnityEngine.XR.ARFoundation.ARAnchorManager
+  <trackablesChanged>k__BackingField:
+    m_PersistentCalls:
+      m_Calls: []
+  m_AnchorPrefab: {fileID: 0}
 --- !u!1 &1986404016
 GameObject:
   m_ObjectHideFlags: 0
@@ -944,6 +980,7 @@ MonoBehaviour:
   - {fileID: 2896651569351029589, guid: 37126453ad3022a47b81c0cb19ab5849, type: 3}
   - {fileID: 4390933032359662596, guid: 671ef22cdb6c202469524cf523854f06, type: 3}
   - {fileID: 8417931790457101650, guid: 9baa69142d32a0c4a8c269e3073e02e8, type: 3}
+  - {fileID: 6259301290427169961, guid: a0b70e2ff8d3930479f5c8b9e4ebcc65, type: 3}
   drone: {fileID: 9084036092647848955, guid: b57a1baf04341134a902424678a6f6d5, type: 3}
   shieldPrefab: {fileID: 7060374146302114062, guid: a2de640d802385b4c9e1863f66f5c845, type: 3}
   lootPrefab: {fileID: 1577846878693207014, guid: 6684a5e589da98341aae503f29d74673, type: 3}

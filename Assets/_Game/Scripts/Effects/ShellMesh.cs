@@ -16,6 +16,8 @@ namespace RealityStrike.Effects
         internal static readonly Color32 Mint = new(58, 250, 232, 255);
         internal static readonly Color32 Ice = new(206, 255, 250, 255);
         internal static readonly Color32 Ember = new(255, 89, 44, 255);
+        internal static readonly Color32 LaserRed = new(255, 42, 34, 255);
+        internal static readonly Color32 LaserAmber = new(255, 168, 52, 255);
 
         const string Art = "Assets/_Game/Art/";
         readonly List<Vector3> vertices = new();
@@ -194,6 +196,180 @@ namespace RealityStrike.Effects
                 last=ring;
             }
             Face(last);
+        }
+
+        // Smooth organic swept tube with per-station radius & rounded caps for gloved hands, fingers, thumbs, forearms & curved guards.
+        internal void Tube(Color32 color, Vector3[] spine, float[] radii, int segments = 12, bool capStart = true, bool capEnd = true)
+        {
+            if (spine == null || radii == null || spine.Length < 2 || spine.Length != radii.Length) return;
+            int rings = spine.Length;
+            Vector3 prevTangent = (spine[1] - spine[0]).normalized;
+            if (prevTangent.sqrMagnitude < .0001f) prevTangent = Vector3.forward;
+            Vector3 upRef = Mathf.Abs(Vector3.Dot(prevTangent, Vector3.up)) > .92f ? Vector3.right : Vector3.up;
+            Vector3 normal = Vector3.Cross(prevTangent, upRef).normalized;
+            Vector3 binormal = Vector3.Cross(prevTangent, normal).normalized;
+
+            int baseVert = vertices.Count;
+            var ringStart = new int[rings];
+
+            for (int r = 0; r < rings; r++)
+            {
+                Vector3 tangent;
+                if (r == 0) tangent = (spine[1] - spine[0]).normalized;
+                else if (r == rings - 1) tangent = (spine[r] - spine[r - 1]).normalized;
+                else tangent = ((spine[r + 1] - spine[r]).normalized + (spine[r] - spine[r - 1]).normalized).normalized;
+                if (tangent.sqrMagnitude < .0001f) tangent = prevTangent;
+
+                if (r > 0)
+                {
+                    var rot = Quaternion.FromToRotation(prevTangent, tangent);
+                    normal = (rot * normal).normalized;
+                    binormal = Vector3.Cross(tangent, normal).normalized;
+                }
+                prevTangent = tangent;
+
+                ringStart[r] = vertices.Count;
+                float rad = radii[r];
+                for (int s = 0; s <= segments; s++)
+                {
+                    float a = (s / (float)segments) * Mathf.PI * 2f;
+                    Vector3 radial = normal * Mathf.Cos(a) + binormal * Mathf.Sin(a);
+                    vertices.Add(spine[r] + radial * rad);
+                    normals.Add(radial);
+                    colors.Add(color);
+                }
+            }
+
+            int stride = segments + 1;
+            for (int r = 0; r < rings - 1; r++)
+            {
+                for (int s = 0; s < segments; s++)
+                {
+                    int a0 = ringStart[r] + s;
+                    int a1 = a0 + 1;
+                    int b0 = ringStart[r + 1] + s;
+                    int b1 = b0 + 1;
+                    // Outward-facing clockwise winding in Unity's left-handed frame
+                    Triangle(a0, a1, b0);
+                    Triangle(a1, b1, b0);
+                }
+            }
+
+            void AddCap(Vector3 center, float rad, Vector3 axis, int ringIdx, bool flip)
+            {
+                if (rad <= .0005f) return;
+                int pole = vertices.Count;
+                vertices.Add(center + axis * (rad * .55f));
+                normals.Add(axis);
+                colors.Add(color);
+                for (int s = 0; s < segments; s++)
+                {
+                    int i0 = ringIdx + s;
+                    int i1 = i0 + 1;
+                    if (flip) Triangle(pole, i1, i0);
+                    else Triangle(pole, i0, i1);
+                }
+            }
+
+            if (capStart)
+            {
+                Vector3 t0 = (spine[0] - spine[1]).normalized;
+                AddCap(spine[0], radii[0], t0, ringStart[0], false);
+            }
+            if (capEnd)
+            {
+                Vector3 t1 = (spine[rings - 1] - spine[rings - 2]).normalized;
+                AddCap(spine[rings - 1], radii[rings - 1], t1, ringStart[rings - 1], true);
+            }
+        }
+
+        // Ellipsoid / flattened organic tube for palms, glove wrists, forearm cuffs & padded knuckles.
+        internal void TubeElliptic(Color32 color, Vector3[] spine, Vector2[] radiiXY, Vector3 rightHint, int segments = 12, bool capStart = true, bool capEnd = true)
+        {
+            if (spine == null || radiiXY == null || spine.Length < 2 || spine.Length != radiiXY.Length) return;
+            int rings = spine.Length;
+            Vector3 prevTangent = (spine[1] - spine[0]).normalized;
+            if (prevTangent.sqrMagnitude < .0001f) prevTangent = Vector3.forward;
+            Vector3 side = (rightHint - prevTangent * Vector3.Dot(rightHint, prevTangent)).normalized;
+            if (side.sqrMagnitude < .0001f) side = Vector3.right;
+            Vector3 up = Vector3.Cross(prevTangent, side).normalized;
+
+            var ringStart = new int[rings];
+            for (int r = 0; r < rings; r++)
+            {
+                Vector3 tangent = r == 0 ? (spine[1] - spine[0]).normalized
+                    : r == rings - 1 ? (spine[r] - spine[r - 1]).normalized
+                    : ((spine[r + 1] - spine[r]).normalized + (spine[r] - spine[r - 1]).normalized).normalized;
+                if (tangent.sqrMagnitude < .0001f) tangent = prevTangent;
+                if (r > 0)
+                {
+                    var rot = Quaternion.FromToRotation(prevTangent, tangent);
+                    side = (rot * side).normalized;
+                    up = Vector3.Cross(tangent, side).normalized;
+                }
+                prevTangent = tangent;
+
+                ringStart[r] = vertices.Count;
+                Vector2 rad = radiiXY[r];
+                for (int s = 0; s <= segments; s++)
+                {
+                    float a = (s / (float)segments) * Mathf.PI * 2f;
+                    float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                    Vector3 offset = side * (ca * rad.x) + up * (sa * rad.y);
+                    Vector3 n = (side * (ca / Mathf.Max(.001f, rad.x)) + up * (sa / Mathf.Max(.001f, rad.y))).normalized;
+                    vertices.Add(spine[r] + offset);
+                    normals.Add(n);
+                    colors.Add(color);
+                }
+            }
+
+            for (int r = 0; r < rings - 1; r++)
+            {
+                for (int s = 0; s < segments; s++)
+                {
+                    int a0 = ringStart[r] + s;
+                    int a1 = a0 + 1;
+                    int b0 = ringStart[r + 1] + s;
+                    int b1 = b0 + 1;
+                    // Outward-facing clockwise winding in Unity's left-handed frame
+                    Triangle(a0, a1, b0);
+                    Triangle(a1, b1, b0);
+                }
+            }
+
+            void Cap(Vector3 center, Vector2 rad, Vector3 axis, int ringIdx, bool flip)
+            {
+                float d = Mathf.Min(rad.x, rad.y) * .48f;
+                int pole = vertices.Count;
+                vertices.Add(center + axis * d);
+                normals.Add(axis);
+                colors.Add(color);
+                for (int s = 0; s < segments; s++)
+                {
+                    int i0 = ringIdx + s;
+                    int i1 = i0 + 1;
+                    if (flip) Triangle(pole, i1, i0);
+                    else Triangle(pole, i0, i1);
+                }
+            }
+
+            if (capStart) Cap(spine[0], radiiXY[0], (spine[0] - spine[1]).normalized, ringStart[0], false);
+            if (capEnd) Cap(spine[rings - 1], radiiXY[rings - 1], (spine[rings - 1] - spine[rings - 2]).normalized, ringStart[rings - 1], true);
+        }
+
+        // Mirrored diagonal slide serrations (forward or rear cocking cuts).
+        internal void Serrations(Color32 color, float xHalfWidth, float yCenter, float zStart, int count, float spacing,
+            float height, float toothDepth, float toothLen, float slantDeg = -18f)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                float z = zStart + i * spacing;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Panel(color, new Vector3(side * (xHalfWidth + toothDepth * .35f), yCenter, z),
+                        new Vector3(toothDepth, height, toothLen), .0007f, new Vector3(slantDeg, 0f, 0f));
+                }
+            }
         }
 
         internal Transform Bake(Transform parent, string name)

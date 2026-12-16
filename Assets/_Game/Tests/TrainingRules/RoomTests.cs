@@ -96,25 +96,65 @@ namespace RealityStrike.Tests
             r.Advance(4);
             Assert.AreEqual(RoomPhase.Running,r.State.phase);
 
-            // Must still hit cleanly well past the 5-second Drone Rush window.
-            // Outer shield hit (x=590) deals 20 dmg; center crit (x=500) deals 25 dmg.
-            Assert.IsTrue(r.Play(0,0,1,0,1,590,500,12.0,2));
-            Assert.AreEqual(80,r.State.seats[2].health);
+            // Must still hit cleanly well past the 5-second Drone Rush window using invisible body-part boxes.
+            // Right Hand (x=+0.42m, y=-0.24m) => 10 dmg; Torso (0,0) => 25 dmg; Head (0,+0.47m) => 40 dmg; Leg (+0.12,-0.68) => 12 dmg.
+            int rx = BodyHitbox.EncodeMeters(0.42f), ry = BodyHitbox.EncodeMeters(-0.24f);
+            Assert.IsTrue(r.Play(0,0,1,0,3,rx,ry,12.0,2));
+            Assert.AreEqual(90,r.State.seats[2].health);
             Assert.AreEqual(100,r.State.seats[1].health);
-            Assert.AreEqual(20,r.State.seats[0].score);
+            Assert.AreEqual(10,r.State.seats[0].score);
             Assert.AreEqual("Host",r.State.lastTag);
             Assert.AreEqual("Bravo",r.State.lastHit);
+            Assert.AreEqual("R HAND|10",r.State.lastZone);
 
-            for (int i=2;i<=5;i++)
-                Assert.IsTrue(r.Play(0,0,i,0,1,500,500,12.0+i*.3,2));
+            // Miss outside all boxes deals 0 damage
+            Assert.IsTrue(r.Play(0,0,2,0,3,BodyHitbox.EncodeMeters(0.9f),BodyHitbox.EncodeMeters(0.9f),12.4,2));
+            Assert.AreEqual(90,r.State.seats[2].health);
+
+            // Headshot (40 dmg), Leg (12 dmg), Stomach (20 dmg), Torso (25 dmg => 0 HP)
+            Assert.IsTrue(r.Play(0,0,3,0,3,BodyHitbox.EncodeMeters(0f),BodyHitbox.EncodeMeters(0.47f),12.8,2));
+            Assert.AreEqual(50,r.State.seats[2].health);
+            Assert.AreEqual("HEAD|40",r.State.lastZone);
+
+            Assert.IsTrue(r.Play(0,0,4,0,3,BodyHitbox.EncodeMeters(-0.12f),BodyHitbox.EncodeMeters(-0.68f),13.2,2));
+            Assert.AreEqual(38,r.State.seats[2].health);
+            Assert.AreEqual("L LEG|12",r.State.lastZone);
+
+            Assert.IsTrue(r.Play(0,0,5,0,3,BodyHitbox.EncodeMeters(0f),BodyHitbox.EncodeMeters(-0.25f),13.6,2));
+            Assert.AreEqual(18,r.State.seats[2].health);
+            Assert.AreEqual("STOMACH|20",r.State.lastZone);
+
+            Assert.IsTrue(r.Play(0,0,6,0,3,500,500,14.0,2));
             Assert.AreEqual(0,r.State.seats[2].health);
             Assert.IsTrue(r.State.seats[2].Out);
             Assert.AreEqual(RoomPhase.Running,r.State.phase);
 
+            // Finish host with 4 center torso shots (25 dmg each)
             for (int i=1;i<=4;i++)
                 Assert.IsTrue(r.Play(1,0,i,0,1,500,500,15.0+i*.3,0));
             Assert.AreEqual(0,r.State.seats[0].health);
             Assert.AreEqual(RoomPhase.Finished,r.State.phase);
+        }
+
+        [Test]
+        public void BodyHitboxZonesReturnExactDamage()
+        {
+            Assert.IsTrue(BodyHitbox.EvaluateMeters(0f, 0.47f, out var p, out int d, out var l));
+            Assert.AreEqual(BodyPart.Head, p); Assert.AreEqual(40, d); Assert.AreEqual("HEAD", l);
+            Assert.IsTrue(BodyHitbox.EvaluateMeters(0f, 0.06f, out p, out d, out l));
+            Assert.AreEqual(BodyPart.Torso, p); Assert.AreEqual(25, d);
+            Assert.IsTrue(BodyHitbox.EvaluateMeters(0f, -0.25f, out p, out d, out l));
+            Assert.AreEqual(BodyPart.Pelvis, p); Assert.AreEqual(20, d);
+            Assert.IsTrue(BodyHitbox.EvaluateMeters(-0.31f, 0.04f, out p, out d, out l));
+            Assert.AreEqual(BodyPart.LeftArm, p); Assert.AreEqual(10, d);
+            Assert.IsTrue(BodyHitbox.EvaluateMeters(0.42f, -0.24f, out p, out d, out l));
+            Assert.AreEqual(BodyPart.RightHand, p); Assert.AreEqual(10, d);
+            Assert.IsTrue(BodyHitbox.EvaluateMeters(-0.42f, -0.24f, out p, out d, out l));
+            Assert.AreEqual(BodyPart.LeftHand, p); Assert.AreEqual(10, d);
+            Assert.IsTrue(BodyHitbox.EvaluateMeters(0.12f, -0.68f, out p, out d, out l));
+            Assert.AreEqual(BodyPart.RightLeg, p); Assert.AreEqual(12, d);
+            Assert.IsFalse(BodyHitbox.EvaluateMeters(0.95f, 0.95f, out p, out d, out _));
+            Assert.AreEqual(BodyPart.None, p); Assert.AreEqual(0, d);
         }
 
         [Test]

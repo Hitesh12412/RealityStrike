@@ -43,6 +43,7 @@ namespace RealityStrike.Domain
         public double spawn;
         public string lastTag;
         public string lastHit;
+        public string lastZone;
         public string lastPickup;
         public const double Lifetime=5;
         public double X(double now) => .5+.236*Math.Sin(drone*2.4+(now-spawn)*1.1);
@@ -220,10 +221,11 @@ namespace RealityStrike.Domain
             (x-500L)*(x-500L)+(y-500L)*(y-500L)<=CritRadius*CritRadius;
 
         // Only the host commits scores and health. Drone Rush uses normalized tap coordinates.
+        // Duel mode evaluates normalized body-frame coordinates against canonical invisible BodyHitbox zones.
         public bool Play(ulong sender,int epoch,int command,int drone,int model,int x,int y,double now,ulong target=ulong.MaxValue)
         {
             if (State.phase!=RoomPhase.Running || epoch!=State.epoch || now>=State.endTime ||
-                drone!=State.drone || model < -1 || model>2 || x<0 || x>1000 || y<0 || y>1000) return false;
+                drone!=State.drone || model < -1 || model>3 || x<0 || x>1000 || y<0 || y>1000) return false;
             var seat=State.seats.FirstOrDefault(s=>s.id==sender);
             if (seat==null || seat.Out || seat.reloadEnd>0 || command<=seat.lastCommand) return false;
             seat.lastCommand=command;
@@ -234,20 +236,21 @@ namespace RealityStrike.Domain
                 return true;
             }
             if (seat.ammo==0 || now<seat.nextShot || (!State.duel && (now<State.spawn || now>=State.spawn+RoomState.Lifetime))) return false;
-            seat.nextShot=now+(model==1?.13:model==2?.24:.2);
+            seat.nextShot=now+(model==1?.13:model==2?.24:model==3?.17:.2);
             seat.ammo--;
             if (State.duel)
             {
                 var rival=target==ulong.MaxValue
                     ? State.seats.FirstOrDefault(s=>s.id!=sender && s.health>0)
                     : State.seats.FirstOrDefault(s=>s.id==target && s.id!=sender);
-                if (seat.aligned && rival!=null && rival.aligned && rival.health>0 && InShield(x,y))
+                if (seat.aligned && rival!=null && rival.aligned && rival.health>0 &&
+                    BodyHitbox.EvaluateNormalized(x,y,out var zone,out int dmg,out var zoneLabel))
                 {
-                    int dmg=InCrit(x,y) ? 25 : 20;
                     rival.health=Math.Max(0,rival.health-dmg);
                     seat.score+=dmg;
                     State.lastTag=seat.alias;
                     State.lastHit=rival.alias;
+                    State.lastZone=$"{zoneLabel}|{dmg}";
                     if (State.seats.Count(s=>s.health>0)<=1) State.phase=RoomPhase.Finished;
                 }
                 return true;
@@ -323,6 +326,7 @@ namespace RealityStrike.Domain
             State.spawn=State.drone=0;
             State.lastTag=null;
             State.lastHit=null;
+            State.lastZone=null;
             State.lastPickup=null;
             State.loot=Array.Empty<LootItem>();
             State.seats=State.seats.Select(s=>new Seat {id=s.id,alias=s.alias}).ToArray();

@@ -17,17 +17,39 @@ namespace RealityStrike.Presentation
             if (e.button == PointerEventData.InputButton.Left) shot?.Invoke(e.position);
         }
 
+        const int MaxIndicators = 6;
         RectTransform hud, overlay, card, reticle, lifetime, hitmarker, damageVignette;
-        Text health, points, clock, energy, reloadText, prompt, mode, heading, message, model, aimLabel;
+        RectTransform indicatorLayer;
+        RectTransform[] edgeArrows;
+        RectTransform[] targetDiamonds;
+        Text health, points, clock, energy, reloadText, prompt, mode, heading, message, model, aimLabel, waveLabel, emptyCallout;
         public void Model(string title) => model.text = title + "    >";
         Button primary, secondary, quit, recenter, torch;
-        PanelShape healthFill, reloadFill, remaining, promptBg, aimRing, aimCore, reticleRing, reticleDot, torchRing;
+        PanelShape healthFill, reloadFill, remaining, promptBg, aimRing, aimCore, reticleRing, reticleDot, torchRing, waveBg;
         Text torchLabel;
         PanelShape[] ammoSegments;
         PanelShape[] damageEdges;
         PanelShape[] hitTicks;
         int lastHealth = -1, lastAmmo = -1, lastReserve = -1, lastScore = -1, lastTime = -1;
         float promptUntil, hitUntil, damageUntil;
+
+        // Crisp procedural chevron triangle pointing UP (+Y) in UI space.
+        [RequireComponent(typeof(CanvasRenderer))]
+        sealed class ArrowShape : MaskableGraphic
+        {
+            protected override void OnPopulateMesh(VertexHelper vh)
+            {
+                vh.Clear();
+                var r = rectTransform.rect;
+                float hw = r.width * .5f;
+                float hh = r.height * .5f;
+                var c = (Color32)color;
+                vh.AddVert(new Vector3(0f, hh, 0f), c, Vector2.zero);
+                vh.AddVert(new Vector3(hw, -hh, 0f), c, Vector2.zero);
+                vh.AddVert(new Vector3(-hw, -hh, 0f), c, Vector2.zero);
+                vh.AddTriangle(0, 1, 2);
+            }
+        }
 
         public void Build(RectTransform safe, Font body, Font title, TrainingController game)
         {
@@ -45,6 +67,10 @@ namespace RealityStrike.Presentation
 
             clock = ui.Label(Panel(hud, "Timer", Top, 0, -59, 178, 69, Plate, 12).transform,
                 "03:00", Middle, 0, 0, 152, 62, 38, Color.white, true);
+            waveBg = Panel(hud, "Wave", Top, 0, -110, 146, 30, Plate, 7);
+            waveLabel = ui.Label(waveBg.transform, "WAVE 1", Middle, 0, 0, 134, 26, 17, Cyan, true);
+            waveBg.gameObject.SetActive(false);
+
             var score = Panel(hud, "Score", TR, -232, -59, 192, 68, Plate, 12).transform;
             ui.Label(score, "PTS", Left, 38, 0, 54, 46, 20, Cyan);
             points = ui.Label(score, "0", Left, 122, 0, 103, 60, 35, Color.white, true);
@@ -65,7 +91,7 @@ namespace RealityStrike.Presentation
             reloadFill = Panel(reload.transform, "Charge", Left, 13, -49, 204, 5, Cyan);
             reloadFill.rectTransform.pivot = Left;
 
-            // Circular AIM button on bottom-left above Swap/Reload area (matches reference video)
+            // Circular AIM button on bottom-left matching reference video
             var aim = Panel(hud, "Aim", BL, 118, 330, 128, 128, Plate, 0, 64);
             Clickable(aim, game.ToggleAim);
             aimRing = Panel(aim.transform, "Edge", Middle, 0, 0, 118, 118, IceText, 0, 5);
@@ -79,25 +105,56 @@ namespace RealityStrike.Presentation
             Panel(fire.transform, "Edge", Middle, 0, 0, 145, 145, Orange, 0, 5);
             Panel(fire.transform, "Inner", Middle, 0, 0, 130, 130, Orange, 0, 66);
             ui.Label(fire.transform, "FIRE", Middle, 0, 0, 106, 60, 31, Ink, true);
-            recenter = ui.Button(hud, "RE-CENTER", TR, -138, -130, 188, 50, Plate, Cyan, game.RecenterDuelShields, 19);
+            recenter = ui.Button(hud, "RE-CENTER", TR, -138, -130, 188, 50, Plate, Cyan, game.RecenterView, 19);
             recenter.gameObject.SetActive(false);
             var torchBg = Panel(hud, "Torch", BR, -278, 72, 74, 74, Plate, 0, 38);
             torchRing = Panel(torchBg.transform, "Edge", Middle, 0, 0, 68, 68, IceText, 0, 3);
             torchLabel = ui.Label(torchBg.transform, "LIGHT", Middle, 0, 0, 58, 30, 14, IceText, true);
             torch = Clickable(torchBg, game.ToggleTorch);
-            promptBg = Panel(hud, "Message", Bottom, 0, 67, 530, 56, Plate, 11);
-            prompt = ui.Label(promptBg.transform, "", Middle, 0, 0, 494, 46, 24, IceText);
+            promptBg = Panel(hud, "Message", Bottom, 0, 26, 480, 42, Plate, 10);
+            prompt = ui.Label(promptBg.transform, "", Middle, 0, 0, 448, 36, 20, IceText);
             promptBg.gameObject.SetActive(false);
+
+            // Empty-magazine warning floating near center reticle (matches frame f_03 of reference video!)
+            emptyCallout = ui.Label(hud, "RELOAD", Middle, 0, -68, 220, 40, 26, Red, true);
+            emptyCallout.gameObject.SetActive(false);
+
+            // Non-raycast off-screen directional red arrows + overhead target diamonds
+            indicatorLayer = Fill(transform.parent, "Target indicators");
+            indicatorLayer.SetSiblingIndex(Mathf.Min(1, transform.parent.childCount - 1));
+            edgeArrows = new RectTransform[MaxIndicators];
+            targetDiamonds = new RectTransform[MaxIndicators];
+            for (int i = 0; i < MaxIndicators; i++)
+            {
+                var arr = Rect(indicatorLayer, "OffscreenArrow_" + i, Middle, 0, 0, 40, 42);
+                var backing = arr.gameObject.AddComponent<ArrowShape>();
+                backing.color = new Color32(14, 18, 24, 210);
+                backing.raycastTarget = false;
+                var inner = Rect(arr, "Tip", Middle, 0, -1, 30, 32);
+                var shape = inner.gameObject.AddComponent<ArrowShape>();
+                shape.color = new Color32(255, 52, 42, 255);
+                shape.raycastTarget = false;
+                arr.gameObject.SetActive(false);
+                edgeArrows[i] = arr;
+
+                var dia = Rect(indicatorLayer, "OverheadPin_" + i, Middle, 0, 0, 22, 20);
+                var dShape = dia.gameObject.AddComponent<ArrowShape>();
+                dShape.color = new Color32(255, 52, 42, 245);
+                dShape.raycastTarget = false;
+                dia.localRotation = Quaternion.Euler(0f, 0f, 180f);
+                dia.gameObject.SetActive(false);
+                targetDiamonds[i] = dia;
+            }
 
             // Screen-edge damage vignette (non-raycast)
             damageVignette = Fill(transform.parent, "Damage vignette");
             damageVignette.SetAsFirstSibling();
             damageEdges = new[]
             {
-                Panel(damageVignette, "TopEdge", Top, 0, -28, 3200, 64, new Color(1, .16f, .12f, 0)),
-                Panel(damageVignette, "BottomEdge", Bottom, 0, 28, 3200, 64, new Color(1, .16f, .12f, 0)),
-                Panel(damageVignette, "LeftEdge", Left, 28, 0, 64, 1600, new Color(1, .16f, .12f, 0)),
-                Panel(damageVignette, "RightEdge", new Vector2(1, .5f), -28, 0, 64, 1600, new Color(1, .16f, .12f, 0))
+                Panel(damageVignette, "TopEdge", Top, 0, -28, 3200, 72, new Color(1, .16f, .12f, 0)),
+                Panel(damageVignette, "BottomEdge", Bottom, 0, 28, 3200, 72, new Color(1, .16f, .12f, 0)),
+                Panel(damageVignette, "LeftEdge", Left, 28, 0, 72, 1600, new Color(1, .16f, .12f, 0)),
+                Panel(damageVignette, "RightEdge", new Vector2(1, .5f), -28, 0, 72, 1600, new Color(1, .16f, .12f, 0))
             };
             damageVignette.gameObject.SetActive(false);
 
@@ -105,7 +162,7 @@ namespace RealityStrike.Presentation
             reticle = Rect(transform.parent, "Reticle", Middle, 0, 0, 40, 40);
             Panel(reticle, "Edge", Middle, 0, 0, 39, 39, Ink, 0, 5);
             reticleRing = Panel(reticle, "Ring", Middle, 0, 0, 36, 36, Color.white, 0, 2);
-            reticleDot = Panel(reticle, "Dot", Middle, 0, 0, 6, 6, Cyan, 0, 4);
+            reticleDot = Panel(reticle, "Dot", Middle, 0, 0, 6, 6, new Color32(84, 255, 138, 255), 0, 4);
 
             hitmarker = Rect(transform.parent, "Hitmarker", Middle, 0, 0, 64, 64);
             hitTicks = new PanelShape[4];
@@ -140,13 +197,77 @@ namespace RealityStrike.Presentation
             hud.gameObject.SetActive(active);
             reticle.gameObject.SetActive(active);
             lifetime.gameObject.SetActive(false);
+            if (!active) HideAllIndicators();
             overlay.gameObject.SetActive(!active);
             if (!active && hitmarker) hitmarker.gameObject.SetActive(false);
+            if (!active && emptyCallout) emptyCallout.gameObject.SetActive(false);
         }
 
         public void SetRecenterVisible(bool visible)
         {
             if (recenter) recenter.gameObject.SetActive(visible);
+        }
+
+        public void SetWave(int wave, bool show)
+        {
+            if (!waveBg) return;
+            waveBg.gameObject.SetActive(show);
+            if (show && waveLabel) waveLabel.text = "WAVE " + wave;
+        }
+
+        public void HideAllIndicators()
+        {
+            if (edgeArrows != null)
+                for (int i = 0; i < edgeArrows.Length; i++)
+                    if (edgeArrows[i]) edgeArrows[i].gameObject.SetActive(false);
+            if (targetDiamonds != null)
+                for (int i = 0; i < targetDiamonds.Length; i++)
+                    if (targetDiamonds[i]) targetDiamonds[i].gameObject.SetActive(false);
+        }
+
+        // Places either an overhead red triangle (when visible on screen) or an edge-hugging red arrow pointing toward an off-screen drone/rival.
+        public void ShowTargetIndicator(int slot, Vector3 screenPos, float pixelRadius, Rect viewport, bool showOverhead = true)
+        {
+            if (slot < 0 || slot >= MaxIndicators || indicatorLayer == null) return;
+            var arr = edgeArrows[slot];
+            var dia = targetDiamonds[slot];
+            var bounds = indicatorLayer.rect;
+
+            bool onScreen = screenPos.z > 0f && viewport.Contains(screenPos);
+            if (onScreen)
+            {
+                if (arr) arr.gameObject.SetActive(false);
+                if (dia)
+                {
+                    dia.gameObject.SetActive(showOverhead);
+                    if (showOverhead)
+                    {
+                        float nx = (screenPos.x - viewport.x) / viewport.width - .5f;
+                        float ny = (screenPos.y - viewport.y + pixelRadius * 1.18f) / viewport.height - .5f;
+                        dia.anchoredPosition = new Vector2(nx * bounds.width, Mathf.Clamp(ny * bounds.height, -bounds.height * .46f, bounds.height * .46f));
+                    }
+                }
+                return;
+            }
+
+            if (dia) dia.gameObject.SetActive(false);
+            if (!arr) return;
+            arr.gameObject.SetActive(true);
+
+            Vector2 center = viewport.center;
+            Vector2 dir = new Vector2(screenPos.x - center.x, screenPos.y - center.y);
+            if (screenPos.z <= 0f) dir = -dir;
+            if (dir.sqrMagnitude < .001f) dir = Vector2.right;
+            dir.Normalize();
+
+            float marginX = bounds.width * .42f;
+            float marginY = bounds.height * .36f;
+            float tx = Mathf.Abs(dir.x) > .001f ? marginX / Mathf.Abs(dir.x) : float.MaxValue;
+            float ty = Mathf.Abs(dir.y) > .001f ? marginY / Mathf.Abs(dir.y) : float.MaxValue;
+            float scale = Mathf.Min(tx, ty);
+            arr.anchoredPosition = dir * scale;
+            float angleDeg = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 90f;
+            arr.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
         }
 
         public void SetTorchState(bool on)
@@ -173,8 +294,8 @@ namespace RealityStrike.Presentation
             }
             if (reticleDot)
             {
-                var dotColor = lockedTarget ? Orange : Cyan;
-                dotColor.a = aiming ? .2f : 1f;
+                Color dotColor = lockedTarget ? Orange : new Color(.33f, 1f, .54f, 1f);
+                dotColor.a = aiming ? .24f : 1f;
                 reticleDot.color = dotColor;
             }
         }
@@ -191,7 +312,7 @@ namespace RealityStrike.Presentation
 
         public void FlashDamage()
         {
-            damageUntil = Time.unscaledTime + .38f;
+            damageUntil = Time.unscaledTime + .42f;
             if (damageVignette) damageVignette.gameObject.SetActive(true);
         }
 
@@ -201,7 +322,6 @@ namespace RealityStrike.Presentation
             SetActive(false);
             heading.text = title;
             message.text = description;
-            // While scanning keep the center and the floor visible above the controls.
             card.anchoredPosition = scan ? new Vector2(0, -215) : Vector2.zero;
             card.sizeDelta = new Vector2(690, scan ? 250 : 478);
             overlay.GetChild(0).gameObject.SetActive(!scan);
@@ -289,6 +409,17 @@ namespace RealityStrike.Presentation
                 energy.text = $"{lastAmmo}  /  {lastReserve}";
                 energy.color = currentAmmo == 0 ? Red : Color.white;
             }
+            if (emptyCallout)
+            {
+                bool showEmpty = currentAmmo == 0 && !currentReloading && currentReserve > 0 && hud.gameObject.activeSelf;
+                emptyCallout.gameObject.SetActive(showEmpty);
+                if (showEmpty)
+                {
+                    var c = Red;
+                    c.a = .55f + .45f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 6f));
+                    emptyCallout.color = c;
+                }
+            }
             reloadText.text = currentReloading ? "RELOADING" : currentReserve == 0 ? "NO RESERVE" : "RELOAD";
             reloadText.color = currentAmmo == 0 && !currentReloading ? Orange : Cyan;
             float value = currentReloading ? 1 - currentReloadRemaining / rules.ReloadSeconds :
@@ -327,7 +458,7 @@ namespace RealityStrike.Presentation
                 if (now > damageUntil) damageVignette.gameObject.SetActive(false);
                 else
                 {
-                    float alpha = Mathf.Clamp01((damageUntil - now) / .38f) * .55f;
+                    float alpha = Mathf.Clamp01((damageUntil - now) / .42f) * .60f;
                     var col = new Color(.95f, .14f, .12f, alpha);
                     foreach (var edge in damageEdges) edge.color = col;
                 }

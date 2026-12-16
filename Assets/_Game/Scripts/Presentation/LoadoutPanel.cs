@@ -9,7 +9,7 @@ namespace RealityStrike.Presentation
     internal sealed class LoadoutPanel : MonoBehaviour
     {
         const string Key = "training.blaster.v1";
-        public static int Selected => Mathf.Clamp(PlayerPrefs.GetInt(Key,1),0,2);
+        public static int Selected => Mathf.Clamp(PlayerPrefs.GetInt(Key, 3), 0, 3);
         public static void Choose(int index)
         {
             PlayerPrefs.SetInt(Key,index);
@@ -41,7 +41,9 @@ namespace RealityStrike.Presentation
             for (int i=0;i<models.Length;i++)
             {
                 int slot=i;
-                var tab = ui.Button(pane,models[i].Title,Middle,-352,99-i*103,296,85,Plate,IceText,()=>Select(slot),28);
+                float y = models.Length >= 4 ? (122 - i * 82) : (99 - i * 103);
+                float h = models.Length >= 4 ? 70 : 85;
+                var tab = ui.Button(pane,models[i].Title,Middle,-352,y,296,h,Plate,IceText,()=>Select(slot),26);
                 tabs[i] = (PanelShape)tab.targetGraphic;
             }
             var canvas = Rect(pane,"Display",Middle,161,42,670,318);

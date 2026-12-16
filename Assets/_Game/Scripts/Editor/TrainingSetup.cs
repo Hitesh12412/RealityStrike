@@ -24,7 +24,7 @@ namespace RealityStrike.Editor
     {
         const string Art = Root + "Art/";
         static readonly string[] ModelsPaths = {Root + "Prefabs/Sunbeam.prefab",
-            Root + "Prefabs/StrikerL.prefab", Root + "Prefabs/CometM.prefab"};
+            Root + "Prefabs/StrikerL.prefab", Root + "Prefabs/CometM.prefab", Root + "Prefabs/Viper2011.prefab"};
         const string Marker = Root + "Prefabs/Orbit.prefab";
         const string Shield = Root + "Prefabs/Shield.prefab";
         const string Loot = Root + "Prefabs/Loot.prefab";
@@ -90,6 +90,7 @@ namespace RealityStrike.Editor
             var existing = Object.FindAnyObjectByType<TrainingController>();
             if (existing)
             {
+                EnsureArManagers(existing);
                 AssignModels(existing,GameScene);
                 return;
             }
@@ -205,6 +206,10 @@ namespace RealityStrike.Editor
             planes.enabled = false;
             var rays = root.AddComponent<ARRaycastManager>();
             rays.enabled = false;
+            var anchors = root.AddComponent<ARAnchorManager>();
+            anchors.enabled = false;
+            var pointClouds = root.AddComponent<ARPointCloudManager>();
+            pointClouds.enabled = false;
 
             var feed = new GameObject("Rear view",typeof(Canvas)).GetComponent<Canvas>();
             feed.renderMode = RenderMode.WorldSpace;
@@ -219,8 +224,23 @@ namespace RealityStrike.Editor
             preview.enabled = false;
             preview.raycastTarget = false;
             var camera = root.AddComponent<TrainingCamera>();
-            camera.Configure(view,session,planes,rays,preview);
+            camera.Configure(view,session,planes,rays,preview,anchors,pointClouds);
             return camera;
+        }
+
+        static void EnsureArManagers(TrainingController controller)
+        {
+            var cam = Object.FindAnyObjectByType<TrainingCamera>();
+            if (!cam) return;
+            var go = cam.gameObject;
+            var anchors = go.GetComponent<ARAnchorManager>() ?? go.AddComponent<ARAnchorManager>();
+            anchors.enabled = false;
+            var clouds = go.GetComponent<ARPointCloudManager>() ?? go.AddComponent<ARPointCloudManager>();
+            clouds.enabled = false;
+            var serialized = new SerializedObject(cam);
+            serialized.FindProperty("anchors").objectReferenceValue = anchors;
+            serialized.FindProperty("pointClouds").objectReferenceValue = clouds;
+            if (serialized.ApplyModifiedPropertiesWithoutUndo()) Save(GameScene);
         }
     }
 }

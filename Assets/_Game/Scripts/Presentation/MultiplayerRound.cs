@@ -59,7 +59,7 @@ namespace RealityStrike.Presentation
                 foreach (var t in duelTargets)
                 {
                     if (t.Marker) t.Marker.gameObject.SetActive(false);
-                    if (t.Shield3D) t.Shield3D.gameObject.SetActive(false);
+                    if (t.BodyRig) t.BodyRig.gameObject.SetActive(false);
                 }
                 foreach (var l in duelLoot)
                 {
@@ -143,6 +143,7 @@ namespace RealityStrike.Presentation
             }
             float reload=Mathf.Clamp((float)(me.reloadEnd-now),0,1.5f);
             blaster.ReloadProgress=me.reloadEnd>0 ? 1-reload/1.5f : -1;
+            blaster.EmptyLocked=me.ammo==0 && me.reloadEnd==0;
             hud.RenderValues(me.health,me.score,me.ammo,me.reserve,Mathf.Max(0,(float)(state.endTime-now)),
                 me.reloadEnd>0,reload,onlineRules,source.Playable?"LIVE":"LAN");
             if (me.Out) hud.Hint("Out of play    /    Watching the match",Orange,.5f);
@@ -167,29 +168,31 @@ namespace RealityStrike.Presentation
             }
             if (lan.State.duel)
             {
-                if (!source.Playable || !ReadDirection(out var direction)) return;
-                Vector2 aimOffset = blaster.Aiming || View.pixelRect.height <= 0f
-                    ? Vector2.zero
-                    : (point - View.pixelRect.center) / View.pixelRect.height;
-                if (!FindAimedTarget(direction,aimOffset,out var aimed,out var offset))
+                if (!source.Playable) return;
+                Physics.SyncTransforms();
+                Vector2 rayPoint = blaster.Aiming ? View.pixelRect.center : point;
+                if (!InvisibleBodyRig.RaycastScreen(View, rayPoint, out var marker, out var bodyMeters, out _))
                 {
-                    nextFire=Time.unscaledTime+blaster.Interval;
+                    nextFire = Time.unscaledTime + blaster.Interval;
                     blaster.Shot(false);
-                    shotSpread=Mathf.Min(1f,shotSpread+.4f);
-                    lan.Play(SelectedModel,0,0,ulong.MaxValue);
-                    hud.Hint("No target — tap RE-CENTER",IceText,.45f);
+                    shotSpread = Mathf.Min(1f, shotSpread + .42f);
+                    lan.Play(SelectedModel, 0, 0, ulong.MaxValue);
+                    hud.Hint("Miss", IceText, .35f);
                     return;
                 }
-                int x=Mathf.Clamp(500+Mathf.RoundToInt(offset.x*1000),0,1000);
-                int y=Mathf.Clamp(500+Mathf.RoundToInt(offset.y*1000),0,1000);
-                bool centered=RoomRules.InShield(x,y);
-                bool crit=RoomRules.InCrit(x,y);
-                nextFire=Time.unscaledTime+blaster.Interval;
-                lan.Play(SelectedModel,x,y,aimed.SeatId);
-                blaster.Shot(centered);
-                shotSpread=Mathf.Min(1f,shotSpread+.42f);
-                if (centered) hud.FlashHit(crit);
-                else hud.Hint("Miss",IceText,.35f);
+                int encX = BodyHitbox.EncodeMeters(bodyMeters.x);
+                int encY = BodyHitbox.EncodeMeters(bodyMeters.y);
+                bool hitOk = BodyHitbox.EvaluateNormalized(encX, encY, out _, out int dmg, out string zLabel);
+                nextFire = Time.unscaledTime + blaster.Interval;
+                lan.Play(SelectedModel, encX, encY, marker.OwnerSeatId);
+                blaster.Shot(hitOk, dmg >= 25);
+                shotSpread = Mathf.Min(1f, shotSpread + .42f);
+                if (hitOk)
+                {
+                    hud.FlashHit(dmg >= 25);
+                    hud.Hint($"{zLabel}   -{dmg}", dmg >= 40 ? Orange : Cyan, .8f);
+                }
+                else hud.Hint("Miss", IceText, .35f);
                 return;
             }
             nextFire=Time.unscaledTime+blaster.Interval;
@@ -213,7 +216,7 @@ namespace RealityStrike.Presentation
             foreach (var t in duelTargets)
             {
                 if (t.Marker) t.Marker.gameObject.SetActive(false);
-                if (t.Shield3D) t.Shield3D.gameObject.SetActive(false);
+                if (t.BodyRig) t.BodyRig.gameObject.SetActive(false);
             }
             foreach (var l in duelLoot)
             {

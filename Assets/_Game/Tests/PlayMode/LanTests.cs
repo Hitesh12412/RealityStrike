@@ -112,24 +112,38 @@ namespace RealityStrike.Tests
                 yield return Until(()=>client.State?.phase==RoomPhase.Running,client,"duel running");
                 yield return Until(()=>game.Playing,host,"duel playable");
 
-                // Test ADS toggle preserves camera pose and reduces rival health on fire
-                var camRot=Camera.main.transform.rotation;
+                // Verify invisible body hitbox rig has ZERO visible MeshRenderers
+                var rigs = Object.FindObjectsByType<InvisibleBodyRig>(FindObjectsInactive.Exclude);
+                Assert.AreEqual(1, rigs.Length, "Expected one invisible body rig for rival");
+                Assert.IsEmpty(rigs[0].GetComponentsInChildren<MeshRenderer>(true), "Body hitbox boxes must remain strictly invisible!");
+
+                // 1. Fire directly at rival's LEFT HAND invisible box -> EXACTLY 10 damage!
+                var handPt = game.GetRivalBodyPartScreen(0, BodyPart.LeftHand);
+                game.Fire(handPt);
+                yield return Until(() => client.State?.seats[1].health == 90, client, "hand 10 dmg hit");
+                Assert.AreEqual(10, client.State.seats[0].score);
+                Assert.AreEqual("L HAND|10", client.State.lastZone);
+
+                // 2. Toggle ADS (preserves camera pose) & fire center TORSO -> 25 damage (90 -> 65)
+                var camRot = Camera.main.transform.rotation;
                 game.ToggleAim();
-                yield return new WaitForSeconds(.25f);
-                var blaster=Object.FindAnyObjectByType<Effects.BlasterView>();
-                Assert.Greater(blaster.AimBlend,.5f);
-                Assert.Less(Quaternion.Angle(camRot,Camera.main.transform.rotation),.001f);
+                yield return new WaitForSeconds(.28f);
+                var blaster = Object.FindAnyObjectByType<Effects.BlasterView>();
+                Assert.Greater(blaster.AimBlend, .5f);
+                Assert.Less(Quaternion.Angle(camRot, Camera.main.transform.rotation), .001f);
 
                 game.FireCenter();
-                yield return Until(()=>client.State?.seats[1].health==75,client,"first duel hit");
-                Assert.AreEqual(25,client.State.seats[0].score);
-
-                // Ensure shots continue working past 5 seconds of match time
-                yield return new WaitForSeconds(5.2f);
-                game.FireCenter();
-                yield return Until(()=>client.State?.seats[1].health==50,client,"post-5s duel hit");
-
+                yield return Until(() => client.State?.seats[1].health == 65, client, "torso 25 dmg hit");
+                Assert.AreEqual(35, client.State.seats[0].score);
                 yield return LaunchTests.Preview("CameraDuel");
+
+                // 3. Past 5 seconds, fire directly at rival's HEAD invisible box -> 40 damage (65 -> 25)
+                game.ToggleAim();
+                yield return new WaitForSeconds(5.2f);
+                var headPt = game.GetRivalBodyPartScreen(0, BodyPart.Head);
+                game.Fire(headPt);
+                yield return Until(() => client.State?.seats[1].health == 25, client, "post-5s head 40 dmg hit");
+                Assert.AreEqual("HEAD|40", client.State.lastZone);
             }
             finally
             {

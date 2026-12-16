@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -11,6 +12,19 @@ namespace RealityStrike.Presentation
 {
     public sealed partial class TrainingController : MonoBehaviour
     {
+        sealed class SoloDrone
+        {
+            public TargetView View3D;
+            public Vector3 WorldAnchor; // Fixed position in player-centered world frame (meters)
+            public Vector3 ArOffset;    // Offset relative to confirmed AR floor anchor
+            public float Age;
+            public float Lifetime;
+            public float PopTimer;
+            public float BobPhase;
+            public bool Alive;
+            public bool Destroying;
+        }
+
         [SerializeField] TrainingCamera source;
         [SerializeField] RectTransform previewFrame, safe;
         [SerializeField] TrainingHud hud;
@@ -26,20 +40,81 @@ namespace RealityStrike.Presentation
         CameraMode? shown;
         string lastStatus;
         TrainingRound round;
-        TargetView target;
+        TargetView target; // Shared single drone used for multiplayer Drone Rush
+        readonly List<SoloDrone> soloDrones = new();
         BlasterView blaster;
         BlasterView[] instances;
+        PhoneOrientationTracker tracker;
         public int SelectedModel { get; private set; }
-        Vector3 floor, side;
+        public int CurrentWave { get; private set; } = 1;
+        public int AliveDroneCount
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < soloDrones.Count; i++) if (soloDrones[i].Alive) n++;
+                return n;
+            }
+        }
+
+        Vector3 floor, side, arFwd;
+        Transform arWorldAnchor;
         bool placed, multiplayer;
-        int sequence;
-        float age, respawn, shotSpread;
+        int waveSequence;
+        float respawn, waveRespawnDelay, shotSpread;
         Quaternion prevViewRotation;
         bool hasPrevViewRotation;
         Camera View => source.View;
         public TrainingRound Round => round;
         public bool Playing => phase == Phase.Playing && (lan || source.Playable);
-        public Vector3 TargetScreen => View.WorldToScreenPoint(target.transform.position);
+
+        public Vector3 TargetScreen
+        {
+            get
+            {
+                if (multiplayer || soloDrones.Count == 0)
+                    return target ? View.WorldToScreenPoint(target.transform.position) : Vector3.zero;
+                SoloDrone best = null;
+                float bestDist = float.MaxValue;
+                var center = View.pixelRect.center;
+                for (int i = 0; i < soloDrones.Count; i++)
+                {
+                    var d = soloDrones[i];
+                    if (!d.Alive || !d.View3D) continue;
+                    var sp = View.WorldToScreenPoint(d.View3D.transform.position);
+                    if (sp.z <= 0f) continue;
+                    float dist = Vector2.Distance(center, sp);
+                    if (dist < bestDist)
+                    {
+                        bestDist = dist;
+                        best = d;
+                    }
+                }
+                if (best != null) return View.WorldToScreenPoint(best.View3D.transform.position);
+                for (int i = 0; i < soloDrones.Count; i++)
+                    if (soloDrones[i].Alive && soloDrones[i].View3D)
+                        return View.WorldToScreenPoint(soloDrones[i].View3D.transform.position);
+                return Vector3.zero;
+            }
+        }
+
+        public Vector3 GetSoloDroneScreen(int index)
+        {
+            if (index < 0 || index >= soloDrones.Count || !soloDrones[index].View3D) return Vector3.zero;
+            return View.WorldToScreenPoint(soloDrones[index].View3D.transform.position);
+        }
+
+        public void TurnViewForTest(float deltaYawDeg, float deltaPitchDeg = 0f)
+        {
+            tracker?.AddSimulatedDelta(deltaYawDeg, deltaPitchDeg);
+        }
+
+        public void RecenterView()
+        {
+            if (lan && lan.State?.duel == true) { RecenterDuelTargets(); return; }
+            tracker?.Recenter();
+            hud?.Hint("View re-centered", Cyan, .75f);
+        }
 
         public void Configure(TrainingCamera cameraSource, RectTransform frame, RectTransform insets,
             TrainingHud overlay, Font font, Font title, TrainingConfig settings, TargetView marker)
@@ -54,12 +129,21 @@ namespace RealityStrike.Presentation
             drone = marker;
         }
 
+        void EnsureTracker()
+        {
+            if (!tracker) tracker = gameObject.AddComponent<PhoneOrientationTracker>();
+            tracker.Begin();
+        }
+
         void Start()
         {
+            EnsureTracker();
             hud.Build(safe, body, display, this);
             target = Instantiate(drone);
+            target.gameObject.SetActive(false);
             instances = new BlasterView[loadout.Length];
-            Equip(LoadoutPanel.Selected);
+            int preferred = Mathf.Clamp(LoadoutPanel.Selected, 0, loadout.Length - 1);
+            Equip(preferred);
             SizePreview();
             if (StartMultiplayer()) return;
             Restart();
@@ -69,22 +153,23 @@ namespace RealityStrike.Presentation
         {
             if (lan)
             {
-                if (!Playing || LocalSeat?.reloadEnd!=0) return;
-                Equip((SelectedModel+1)%loadout.Length);
+                if (!Playing || LocalSeat?.reloadEnd != 0) return;
+                Equip((SelectedModel + 1) % loadout.Length);
                 LoadoutPanel.Choose(SelectedModel);
-                hud.Hint(blaster.Title,Cyan);
+                hud.Hint(blaster.Title, Cyan);
                 return;
             }
             if (!Playing || round.Finished) return;
-            if (round.Reloading) { hud.Hint("Finish reloading to switch",Orange); return; }
+            if (round.Reloading) { hud.Hint("Finish reloading to switch", Orange); return; }
             Equip((SelectedModel + 1) % loadout.Length);
             LoadoutPanel.Choose(SelectedModel);
-            hud.Hint(blaster.Title,Cyan,.85f);
+            hud.Hint(blaster.Title, Cyan, .85f);
             Trace("switched to " + blaster.Title);
         }
 
         void Equip(int index)
         {
+            if (index < 0 || index >= loadout.Length) index = 0;
             if (blaster) blaster.gameObject.SetActive(false);
             SelectedModel = index;
             if (!instances[index])
@@ -105,18 +190,30 @@ namespace RealityStrike.Presentation
 
         void SizePreview()
         {
-            // Behind the drone and model, in camera-local space. The feed handles sensor rotation.
             float height = 2 * previewFrame.localPosition.z * Mathf.Tan(View.fieldOfView * Mathf.Deg2Rad * .5f);
-            previewFrame.sizeDelta = new Vector2(720 * View.aspect,720);
+            previewFrame.sizeDelta = new Vector2(720 * View.aspect, 720);
             previewFrame.localScale = Vector3.one * (height / 720);
+        }
+
+        void ClearSoloDrones()
+        {
+            for (int i = 0; i < soloDrones.Count; i++)
+                if (soloDrones[i].View3D) Destroy(soloDrones[i].View3D.gameObject);
+            soloDrones.Clear();
+            hud?.HideAllIndicators();
         }
 
         void Restart()
         {
+            ClearSoloDrones();
+            if (source) source.ClearWorldAnchors();
+            arWorldAnchor = null;
             placed = false;
             round = null;
-            sequence = 0;
-            age = respawn = 0;
+            CurrentWave = 1;
+            waveSequence = 0;
+            waveRespawnDelay = 0f;
+            tracker?.Recenter();
             if (TrainingMenu.RequestAR) source.Begin();
             else source.UseCamera();
             WaitForFeed();
@@ -127,6 +224,9 @@ namespace RealityStrike.Presentation
             phase = Phase.Waiting;
             blaster.gameObject.SetActive(false);
             target.gameObject.SetActive(false);
+            for (int i = 0; i < soloDrones.Count; i++)
+                if (soloDrones[i].View3D) soloDrones[i].View3D.gameObject.SetActive(false);
+            hud?.HideAllIndicators();
             shown = null;
             CheckFeed();
         }
@@ -146,39 +246,43 @@ namespace RealityStrike.Presentation
             switch (mode)
             {
                 case CameraMode.Tracked:
-                    hud.Dialog("FLOOR FOUND","Keep the ring on the floor, then place the drone.",
-                        "PLACE DRONE",Place,"USE CAMERA",UseCamera,true);
+                    hud.Dialog("SPOT LOCKED", "Keep the ring over a clear desk, laptop edge, or floor, then lock drones.",
+                        "PLACE DRONES", Place, "USE CAMERA", UseCamera, true);
                     break;
                 case CameraMode.Scanning:
-                    hud.Dialog("FIND A FLOOR",lastStatus,null,null,"USE CAMERA",UseCamera,true);
+                    hud.Dialog("SCAN PLAY AREA", lastStatus, null, null, "USE CAMERA", UseCamera, true);
                     break;
                 case CameraMode.TrackingLost:
-                    hud.Dialog("TRACKING PAUSED",lastStatus,"RESCAN",Retry,"USE CAMERA",UseCamera,true);
+                    hud.Dialog("TRACKING PAUSED", lastStatus, "RESCAN", Retry, "USE CAMERA", UseCamera, true);
                     break;
                 case CameraMode.PermissionDenied:
-                    hud.Dialog("CAMERA ACCESS","The rear camera displays your play area. Allow Camera in app settings, then retry.",
-                        "RETRY",Retry);
+                    hud.Dialog("CAMERA ACCESS", "The rear camera displays your play area. Allow Camera in app settings, then retry.",
+                        "RETRY", Retry);
                     break;
                 case CameraMode.Unavailable:
-                    hud.Dialog("CAMERA PAUSED",lastStatus,"RETRY",Retry,"USE CAMERA",UseCamera);
+                    hud.Dialog("CAMERA PAUSED", lastStatus, "RETRY", Retry, "USE CAMERA", UseCamera);
                     break;
                 default:
-                    hud.Dialog("GET READY",string.IsNullOrEmpty(lastStatus) ?
-                        "The rear camera displays your play area. Images stay on this phone." : lastStatus,null,null);
+                    hud.Dialog("GET READY", string.IsNullOrEmpty(lastStatus) ?
+                        "The rear camera displays your play area. Images stay on this phone." : lastStatus, null, null);
                     break;
             }
         }
 
         void Place()
         {
-            if (!source.TryGetFloor(out var point) || Vector3.Distance(View.transform.position,point) < .85f)
+            if (!source.TryLockWorldAnchor(out var lockedAnchor, out var pose))
             {
-                hud.Dialog("FIND A FLOOR","Point at a clear floor a little farther away.",
-                    "PLACE DRONE",Place,"USE CAMERA",UseCamera,true);
+                hud.Dialog("SCAN PLAY AREA", "Point at a stable, well-lit empty desk, wall, or floor slightly farther away.",
+                    "PLACE DRONES", Place, "USE CAMERA", UseCamera, true);
                 return;
             }
-            floor = point;
-            side = Vector3.ProjectOnPlane(View.transform.right,Vector3.up).normalized;
+            arWorldAnchor = lockedAnchor;
+            floor = pose.position;
+            arFwd = Vector3.ProjectOnPlane(View.transform.forward, Vector3.up).normalized;
+            if (arFwd.sqrMagnitude < .01f) arFwd = Vector3.forward;
+            side = Vector3.ProjectOnPlane(View.transform.right, Vector3.up).normalized;
+            if (side.sqrMagnitude < .01f) side = Vector3.right;
             placed = true;
             BeginPlay();
         }
@@ -204,13 +308,130 @@ namespace RealityStrike.Presentation
             UpdateInterval();
             phase = Phase.Playing;
             hud.SetActive(true);
+            hud.SetWave(CurrentWave, true);
+            hud.SetRecenterVisible(source.Mode != CameraMode.Tracked);
             blaster.gameObject.SetActive(true);
-            if (respawn <= 0) ShowDrone();
+            if (fresh)
+            {
+                tracker?.Recenter();
+                SpawnWave(CurrentWave);
+            }
+            else
+            {
+                for (int i = 0; i < soloDrones.Count; i++)
+                    if (soloDrones[i].View3D && (soloDrones[i].Alive || soloDrones[i].Destroying))
+                        soloDrones[i].View3D.gameObject.SetActive(true);
+            }
             Render();
             hud.Hint(TrainingMenu.RequestAR && source.Mode == CameraMode.Camera ?
-                "AR unavailable. Tap drones in camera mode." :
-                fresh ? "Stay still and tap the floating drone." : "Training resumed", Cyan, 3f);
+                "Turn your phone left/right to spot all drones!" :
+                fresh ? "Turn around to find & shoot every drone!" : "Training resumed", Cyan, 3f);
             Trace(fresh ? "started" : "resumed");
+        }
+
+        // Spawns multiple world-anchored drones distributed around the player (ahead, left, right, flanks).
+        // Drone 0 of every wave spawns in the front arc so the player has an immediate visible target.
+        void SpawnWave(int wave)
+        {
+            ClearSoloDrones();
+            CurrentWave = wave;
+            waveSequence++;
+            int count = Mathf.Clamp(2 + wave, 3, 5); // Wave 1: 3 drones, Wave 2: 4, Wave 3+: 5
+            float[] wave1Angles = { 0f, -64f, 68f };
+            float[] wave2Angles = { 6f, -78f, 58f, 108f };
+            float[] wave3Angles = { -8f, -62f, 64f, -118f, 120f };
+
+            float[] angles = wave == 1 ? wave1Angles : wave == 2 ? wave2Angles : wave3Angles;
+            for (int i = 0; i < count; i++)
+            {
+                float yawDeg = i < angles.Length ? angles[i] : (i * 72f - 144f);
+                if (wave > 3 && i > 0)
+                    yawDeg += Mathf.Sin(wave * 1.7f + i * 2.3f) * 18f;
+                float elevDeg = i == 0 ? 4f : Mathf.Lerp(-4f, 14f, (float)((i * 37 + wave * 19) % 100) / 100f);
+                float dist = i == 0 ? 2.5f : 2.9f + (i % 3) * .65f;
+
+                Vector3 worldDir = Quaternion.Euler(-elevDeg, yawDeg, 0f) * Vector3.forward;
+                Vector3 anchor = worldDir * dist;
+
+                var view3D = Instantiate(drone);
+                view3D.name = $"SoloDrone_W{wave}_{i}";
+                view3D.gameObject.SetActive(true);
+
+                soloDrones.Add(new SoloDrone
+                {
+                    View3D = view3D,
+                    WorldAnchor = anchor,
+                    // Drone 0 pins right above the confirmed laptop/desk/floor spot; flank drones sit around it in world space.
+                    ArOffset = i == 0
+                        ? new Vector3(0f, .38f, 0f)
+                        : new Vector3(anchor.x * .62f, .42f + anchor.y * .32f, anchor.z * .62f),
+                    Age = 0f,
+                    Lifetime = config.TargetLifetime + i * 1.6f,
+                    BobPhase = i * 1.85f + wave * .9f,
+                    Alive = true,
+                    Destroying = false
+                });
+            }
+
+            Quaternion qWorld = Quaternion.identity;
+            tracker?.TryReadLook(out qWorld);
+            PositionSoloDrones(qWorld, 0f);
+            hud?.SetWave(CurrentWave, true);
+            if (wave > 1) hud?.Hint($"WAVE {wave}   /   {count} DRONES", Cyan, 1.8f);
+        }
+
+        void PositionSoloDrones(Quaternion qWorld, float dt)
+        {
+            Quaternion invWorld = Quaternion.Inverse(qWorld);
+            Vector3 camPos = View.transform.position;
+            bool isAr = source.Mode == CameraMode.Tracked;
+
+            for (int i = 0; i < soloDrones.Count; i++)
+            {
+                var d = soloDrones[i];
+                if (!d.View3D) continue;
+                if (!d.Alive && !d.Destroying)
+                {
+                    if (d.View3D.gameObject.activeSelf) d.View3D.gameObject.SetActive(false);
+                    continue;
+                }
+
+                float hoverX = .04f * Mathf.Sin(d.BobPhase + Time.time * 1.15f);
+                float hoverY = .065f * Mathf.Cos(d.BobPhase + Time.time * 1.55f);
+                Vector3 worldPos;
+                if (isAr)
+                {
+                    Vector3 anchorBase = arWorldAnchor ? arWorldAnchor.position : floor;
+                    worldPos = anchorBase + side * (d.ArOffset.x + hoverX) + arFwd * d.ArOffset.z + Vector3.up * (d.ArOffset.y + hoverY);
+                }
+                else
+                {
+                    // Static in world space: phone rotation shifts drone smoothly across the live rear camera view!
+                    Vector3 localPos = invWorld * (d.WorldAnchor + new Vector3(hoverX, hoverY, 0f));
+                    worldPos = View.transform.TransformPoint(localPos);
+                }
+
+                // TargetView's glowing red eye sits on local -Z, so LookRotation away from camera faces the eye straight at the player.
+                Vector3 lookDir = worldPos - camPos;
+                if (lookDir.sqrMagnitude < .001f) lookDir = View.transform.forward;
+                Quaternion rot = Quaternion.LookRotation(lookDir.normalized, isAr ? Vector3.up : View.transform.up);
+                d.View3D.transform.SetPositionAndRotation(worldPos, rot);
+
+                if (d.Alive)
+                {
+                    float frac = Mathf.Clamp01(d.Age / Mathf.Max(.1f, d.Lifetime));
+                    d.View3D.SetAlert(Mathf.InverseLerp(.55f, 1f, frac));
+                }
+                if (d.Destroying)
+                {
+                    d.PopTimer -= dt;
+                    if (d.PopTimer <= 0f)
+                    {
+                        d.Destroying = false;
+                        d.View3D.gameObject.SetActive(false);
+                    }
+                }
+            }
         }
 
         void Update()
@@ -232,6 +453,7 @@ namespace RealityStrike.Presentation
             if (phase != Phase.Playing) return;
             if (!source.Playable) { WaitForFeed(); return; }
             if (source.Mode == CameraMode.Camera) SizePreview();
+
             if (Keyboard.current != null)
             {
                 if (Keyboard.current.rKey.wasPressedThisFrame) Reload();
@@ -241,108 +463,142 @@ namespace RealityStrike.Presentation
             }
             if (Mouse.current?.rightButton.wasPressedThisFrame == true) ToggleAim();
 
-            if (blaster && View)
+            Quaternion qWorld = Quaternion.identity;
+            bool hasLook = tracker != null && tracker.TryReadLook(out qWorld);
+            if (blaster)
             {
-                var vr = View.transform.rotation;
-                if (hasPrevViewRotation)
+                if (source.Mode == CameraMode.Tracked && View)
                 {
-                    var d = Quaternion.Inverse(prevViewRotation) * vr;
-                    d.ToAngleAxis(out float ang, out var ax);
-                    if (ang > 180f) ang -= 360f;
-                    var w = ax * (ang / Mathf.Max(Time.deltaTime, .005f));
-                    blaster.ApplyLookDelta(new Vector2(-w.y, w.x));
+                    var vr = View.transform.rotation;
+                    if (hasPrevViewRotation)
+                    {
+                        var d = Quaternion.Inverse(prevViewRotation) * vr;
+                        d.ToAngleAxis(out float ang, out var ax);
+                        if (ang > 180f) ang -= 360f;
+                        var w = ax * (ang / Mathf.Max(Time.deltaTime, .005f));
+                        blaster.ApplyLookDelta(new Vector2(-w.y, w.x));
+                    }
+                    prevViewRotation = vr;
+                    hasPrevViewRotation = true;
                 }
-                prevViewRotation = vr;
-                hasPrevViewRotation = true;
+                else if (hasLook)
+                {
+                    blaster.ApplyLookDelta(new Vector2(-tracker.AngularVelocity.x, tracker.AngularVelocity.y));
+                }
             }
-            shotSpread = Mathf.MoveTowards(shotSpread, 0f, Time.unscaledDeltaTime * 3.2f);
 
+            shotSpread = Mathf.MoveTowards(shotSpread, 0f, Time.unscaledDeltaTime * 3.2f);
             float dt = Time.deltaTime;
             bool charging = round.Reloading;
             round.Tick(dt);
             if (charging && !round.Reloading) Trace("reload ended");
             if (round.Finished) { Finish(); return; }
-            if (respawn > 0)
+
+            if (waveRespawnDelay > 0f)
             {
-                respawn -= dt;
-                if (respawn <= 0) ShowDrone();
+                waveRespawnDelay -= dt;
+                if (waveRespawnDelay <= 0f) SpawnWave(CurrentWave + 1);
             }
             else
             {
-                age += dt;
-                if (age >= config.TargetLifetime)
+                for (int i = 0; i < soloDrones.Count; i++)
                 {
-                    round.MissTarget();
-                    RemoveDrone(false);
-                    hud.Hint("-" + config.Rules.MissPenalty + " HP    /    Drone escaped", Red);
-                    Trace("expired");
-                    if (round.Finished) { Finish(); return; }
+                    var d = soloDrones[i];
+                    if (!d.Alive) continue;
+                    d.Age += dt;
+                    if (d.Age >= d.Lifetime)
+                    {
+                        d.Alive = false;
+                        d.Destroying = true;
+                        d.PopTimer = .45f;
+                        d.View3D?.Pop(false);
+                        round.MissTarget();
+                        hud.FlashDamage();
+                        hud.Hint("-" + config.Rules.MissPenalty + " HP    /    Drone attacked!", Red);
+                        Trace("expired");
+                        if (round.Finished) { Finish(); return; }
+                    }
                 }
-                else PositionDrone();
+                if (AliveDroneCount == 0 && waveRespawnDelay <= 0f)
+                    waveRespawnDelay = .70f;
             }
+
+            PositionSoloDrones(qWorld, dt);
             Render();
         }
 
-        void ShowDrone()
+        float Radius(Vector3 screen, Vector3 worldPos)
         {
-            target.gameObject.SetActive(false);
-            PositionDrone();
-            target.gameObject.SetActive(true);
+            var rim = View.WorldToScreenPoint(worldPos + View.transform.right * .28f);
+            return Mathf.Max(Mathf.Abs(rim.x - screen.x), Screen.height * .058f);
         }
 
-        void PositionDrone()
-        {
-            float t = sequence * 2.4f;
-            Vector3 point;
-            if (source.Mode == CameraMode.Tracked)
-            {
-                // Stay in a small cluster over the confirmed point. No walking is required.
-                point = floor + Vector3.up * (.36f + .085f * Mathf.Sin(t + age)) +
-                    side * (.22f * Mathf.Sin(t) + .06f * Mathf.Sin(age * 1.3f));
-            }
-            else
-            {
-                float x = .5f + .25f * Mathf.Sin(t) + .044f * Mathf.Sin(age * 1.25f);
-                float y = .56f - .108f * Mathf.Sin(1.63f * sequence) + .035f * Mathf.Sin(age);
-                point = View.ViewportToWorldPoint(new Vector3(x,y,2.1f));
-            }
-            target.transform.SetPositionAndRotation(point,View.transform.rotation);
-        }
-
-        float Radius(Vector3 screen)
-        {
-            var rim = View.WorldToScreenPoint(target.transform.position + View.transform.right * .22f);
-            return Mathf.Max(Mathf.Abs(rim.x - screen.x),Screen.height * .052f);
-        }
-
-        void RemoveDrone(bool hit)
-        {
-            target.Pop(hit);
-            respawn = .43f;
-            age = 0;
-            sequence++;
-            hud.HideLifespan();
-        }
+        float Radius(Vector3 screen) =>
+            target ? Radius(screen, target.transform.position) : Screen.height * .058f;
 
         void Render()
         {
             blaster.ReloadProgress = round.Reloading ? 1f - round.ReloadRemaining / config.Rules.ReloadSeconds : -1f;
-            hud.Render(round,config.Rules,source.Mode == CameraMode.Tracked ? "AR" :
-                source.Mode == CameraMode.Editor ? "PREVIEW" : "CAMERA");
-            if (respawn > 0)
+            blaster.EmptyLocked = round.Ammo == 0 && !round.Reloading;
+            string trackingBadge = source.Mode == CameraMode.Tracked
+                ? (source.IsEnvironmentStable ? "AR LOCKED" : "AR UNSTABLE")
+                : source.Mode == CameraMode.Editor ? "PREVIEW" : (tracker ? tracker.ActiveSource : "CAMERA");
+            hud.Render(round, config.Rules, trackingBadge);
+            hud.SetWave(CurrentWave, true);
+            hud.HideAllIndicators();
+
+            string envWarning = source.Mode == CameraMode.Tracked ? source.StabilityHint :
+                (source.Mode == CameraMode.Camera && tracker != null ? tracker.SensorWarning : null);
+            if (!string.IsNullOrEmpty(envWarning))
+                hud.Hint(envWarning, Orange, .55f);
+
+            var viewport = View.pixelRect;
+            Vector2 center = viewport.center;
+            SoloDrone focused = null;
+            float focusedDist = float.MaxValue;
+            float focusedRadius = 0f;
+            Vector3 focusedScreen = Vector3.zero;
+            bool centered = false;
+            int anyOnScreen = 0;
+
+            for (int i = 0; i < soloDrones.Count; i++)
             {
-                blaster.SetLaserDistance(7f, false);
-                hud.SetAimState(blaster.Aiming, shotSpread, false);
-                return;
+                var d = soloDrones[i];
+                if (!d.Alive || !d.View3D) continue;
+                var sp = View.WorldToScreenPoint(d.View3D.transform.position);
+                float r = Radius(sp, d.View3D.transform.position);
+                bool onScreen = sp.z > 0f && viewport.Contains(sp);
+                if (onScreen) anyOnScreen++;
+                hud.ShowTargetIndicator(i, sp, r, viewport, true);
+
+                if (sp.z > 0f)
+                {
+                    float dist = Vector2.Distance(center, sp);
+                    if (dist < focusedDist)
+                    {
+                        focusedDist = dist;
+                        focused = d;
+                        focusedRadius = r;
+                        focusedScreen = sp;
+                        centered = dist <= r;
+                    }
+                }
             }
-            var screen = TargetScreen;
-            float r = Radius(screen);
-            hud.ShowTarget(screen,r,1f - age / config.TargetLifetime,View.pixelRect);
-            bool centered = screen.z > 0 && Vector2.Distance(View.pixelRect.center, screen) <= r;
-            blaster.SetLaserDistance(Vector3.Distance(View.transform.position, target.transform.position), centered);
+
+            if (focused != null && focusedScreen.z > 0f && viewport.Contains(focusedScreen))
+            {
+                float frac = Mathf.Clamp01(1f - focused.Age / Mathf.Max(.1f, focused.Lifetime));
+                hud.ShowTarget(focusedScreen, focusedRadius, frac, viewport);
+                blaster.SetLaserDistance(Vector3.Distance(View.transform.position, focused.View3D.transform.position), centered);
+            }
+            else
+            {
+                hud.HideLifespan();
+                blaster.SetLaserDistance(7f, false);
+                if (AliveDroneCount > 0 && anyOnScreen == 0)
+                    hud.Hint("Follow red arrows — turn your phone!", Orange, .45f);
+            }
             hud.SetAimState(blaster.Aiming, shotSpread, centered);
-            if (screen.z <= 0 || !View.pixelRect.Contains(screen))
-                hud.Hint("Turn back toward the placed drone.", Orange,.4f);
         }
 
         public void ToggleAim()
@@ -380,23 +636,51 @@ namespace RealityStrike.Presentation
             {
                 if (round.Ammo == 0 && !round.Reloading)
                 {
+                    blaster.EmptyLocked = true;
                     blaster.EmptyClick();
-                    hud.Hint("Tap RELOAD for energy",Orange);
+                    hud.Hint("Tap RELOAD for magazine", Orange);
                 }
                 return;
             }
-            var screen = TargetScreen;
-            bool hit = respawn <= 0 && screen.z > 0 && View.pixelRect.Contains(screen) &&
-                Vector2.Distance(point,screen) <= Radius(screen) && round.HitTarget();
-            blaster.Shot(hit);
+
+            // Pick closest alive visible drone within tap/reticle radius
+            var viewport = View.pixelRect;
+            SoloDrone hitDrone = null;
+            float bestDist = float.MaxValue;
+            for (int i = 0; i < soloDrones.Count; i++)
+            {
+                var d = soloDrones[i];
+                if (!d.Alive || !d.View3D) continue;
+                var sp = View.WorldToScreenPoint(d.View3D.transform.position);
+                if (sp.z <= 0f || !viewport.Contains(sp)) continue;
+                float r = Radius(sp, d.View3D.transform.position);
+                float dist = Vector2.Distance(point, sp);
+                if (dist <= r && dist < bestDist)
+                {
+                    bestDist = dist;
+                    hitDrone = d;
+                }
+            }
+
+            bool hit = hitDrone != null && round.HitTarget();
+            blaster.Shot(hit, hit);
             shotSpread = Mathf.Min(1f, shotSpread + .42f);
             if (hit)
             {
-                RemoveDrone(true);
-                hud.FlashHit();
-                hud.Hint("+" + config.Rules.PointsPerHit + "    /    Drone tagged",Cyan,.8f);
+                hitDrone.Alive = false;
+                hitDrone.Destroying = true;
+                hitDrone.PopTimer = .55f;
+                hitDrone.View3D?.Pop(true);
+                hud.FlashHit(true);
+                int left = AliveDroneCount;
+                hud.Hint(left == 0 ? $"+{config.Rules.PointsPerHit}   /   WAVE {CurrentWave} CLEAR!" :
+                    $"+{config.Rules.PointsPerHit}   /   {left} left", Cyan, .9f);
+                if (left == 0) waveRespawnDelay = .75f;
             }
-            else hud.Hint("Miss",IceText,.45f);
+            else
+            {
+                hud.Hint("Miss", IceText, .45f);
+            }
             Trace(hit ? "hit" : "miss");
             Render();
         }
@@ -405,8 +689,8 @@ namespace RealityStrike.Presentation
         {
             if (lan)
             {
-                var me=LocalSeat;
-                if (Playing && me!=null && !me.Out && me.reloadEnd==0 && me.reserve>0 && me.ammo<30)
+                var me = LocalSeat;
+                if (Playing && me != null && !me.Out && me.reloadEnd == 0 && me.reserve > 0 && me.ammo < 30)
                 {
                     lan.Play(-1);
                     blaster.Reload();
@@ -416,7 +700,7 @@ namespace RealityStrike.Presentation
             if (!Playing || round.Reloading) return;
             if (!round.TryReload())
             {
-                hud.Hint(round.Reserve == 0 ? "No reserve energy" : "Energy already full",IceText);
+                hud.Hint(round.Reserve == 0 ? "No reserve energy" : "Magazine full", IceText);
                 return;
             }
             blaster.Reload();
@@ -429,24 +713,27 @@ namespace RealityStrike.Presentation
             if (blaster) blaster.Aiming = false;
             if (lan)
             {
-                if (lan.State?.duel==true) { ReleaseShield(); return; }
-                phase=Phase.Paused;
-                hud.Dialog("LIVE MATCH","Other players are still playing. The timer continues.","RESUME",Resume);
+                if (lan.State?.duel == true) { ReleaseShield(); return; }
+                phase = Phase.Paused;
+                hud.Dialog("LIVE MATCH", "Other players are still playing. The timer continues.", "RESUME", Resume);
                 return;
             }
             phase = Phase.Paused;
             source.SetPaused(true);
             blaster.gameObject.SetActive(false);
             target.gameObject.SetActive(false);
-            hud.Dialog("PAUSED","Your timer is stopped. Resume when the area is clear.",
-                "RESUME",Resume,"RESTART",Restart);
+            for (int i = 0; i < soloDrones.Count; i++)
+                if (soloDrones[i].View3D) soloDrones[i].View3D.gameObject.SetActive(false);
+            hud.HideAllIndicators();
+            hud.Dialog("PAUSED", "Your timer is stopped. Resume when the area is clear.",
+                "RESUME", Resume, "RESTART", Restart);
             Trace("paused");
         }
 
         public void Resume()
         {
             if (phase != Phase.Paused) return;
-            if (lan) { phase=Phase.Playing; hud.SetActive(true); return; }
+            if (lan) { phase = Phase.Playing; hud.SetActive(true); return; }
             source.SetPaused(false);
             WaitForFeed();
         }
@@ -455,12 +742,13 @@ namespace RealityStrike.Presentation
         {
             phase = Phase.Results;
             source.Stop();
+            ClearSoloDrones();
             target.gameObject.SetActive(false);
             blaster.gameObject.SetActive(false);
             string reason = round.Health == 0 ? "Out of health" :
-                round.SecondsLeft <= 0 ? "Time's up" : "Out of energy";
-            hud.Dialog("ROUND COMPLETE",$"{reason}\n{round.Score} points    /    {round.Health} health left",
-                "PLAY AGAIN",Restart);
+                round.SecondsLeft <= 0 ? "Time's up" : "Out of ammo";
+            hud.Dialog("ROUND COMPLETE", $"{reason}\n{round.Score} points   /   Wave {CurrentWave}   /   {round.Health} HP left",
+                "PLAY AGAIN", Restart);
             Trace("finished");
         }
 
@@ -468,6 +756,7 @@ namespace RealityStrike.Presentation
         {
             if (phase == Phase.Leaving) return;
             phase = Phase.Leaving;
+            ClearSoloDrones();
             if (lan) { lan.Close(); Destroy(lan.gameObject); }
             source.Stop();
             SceneManager.LoadSceneAsync("MainMenu");
@@ -479,7 +768,7 @@ namespace RealityStrike.Presentation
         void Trace(string kind)
         {
             if (Debug.isDebugBuild)
-                Debug.Log($"Training {kind} | score {round.Score} hp {round.Health} energy {round.Ammo}/{round.Reserve} | {blaster.Title}");
+                Debug.Log($"Training {kind} | wave {CurrentWave} alive {AliveDroneCount} | score {round.Score} hp {round.Health} energy {round.Ammo}/{round.Reserve} | {blaster.Title}");
         }
     }
 }

@@ -16,7 +16,7 @@ namespace RealityStrike.Tests
             foreach (bool reload in new[]{false,true})
             {
                 var waveforms = new System.Collections.Generic.HashSet<float>();
-                for (int style=0;style<3;style++)
+                for (int style=0;style<4;style++)
                 {
                     var clip = reload ? Effects.ArcadeSound.Reload(style) : Effects.ArcadeSound.Shot(style);
                     try
@@ -43,7 +43,7 @@ namespace RealityStrike.Tests
             foreach (var scene in scenes)
                 Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<SceneAsset>(scene.path));
             Assert.AreEqual("Assets/_Game/Scenes/ARGameplay.unity", scenes[4].path);
-            foreach (var id in new[] { "Sunbeam", "Orbit", "StrikerL", "CometM", "Shield", "Loot" })
+            foreach (var id in new[] { "Sunbeam", "Orbit", "StrikerL", "CometM", "Viper2011", "Shield", "Loot" })
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/" + id + ".prefab");
                 Assert.IsNotNull(prefab);
