@@ -30,6 +30,8 @@ The tests caught a missing CanvasRenderer on custom controls and now verify touc
 
 The local APK is Builds/Android/RealityStrike-M1-dev.apk, 65,025,186 bytes. SHA-256 A31C14FABD0D7128250E4B0AB2FFFC65DC6733249DFBF5CF3049B563A60733DB.
 
+The M1 gate remains open. Camera training started and scored on the Redmi, including the AR fallback. A complete round with no network through results and replay has not been verified on the phone. Tracked floor placement has not been tested on supported hardware. M2 has not started.
+
 Unity reported the existing four persistent allocations on batch shutdown and a deprecation warning for the development logging symbol (UAC0009). Neither stopped compilation. No sustained memory, FPS or thermal test has been performed.
 
 ## M0 | Android setup (archived on milestone/m0)

@@ -10,6 +10,8 @@
 | Empty reload | Confirmed at 240 points. At 11:28:22 the HUD state was 0 loaded and 90 reserve. At 11:28:23 it was 30 loaded and 60 reserve. Further hits increased the score to 270. |
 | Pause | The phone stopped preview, closed the camera and logged a pause with 270 points, 30 health and 11 / 60 energy. |
 | Fallback | At 11:29:11 the AR path reported unavailable, opened camera training, reset to 0 points / 100 health / 30 loaded / 90 reserve, then scored a hit. |
+| End of round and replay | Passed in the Editor. No complete round observed on the phone before pause. |
+| Offline round | Unverified. Android reported an active default network during the observed sessions. Test through results and Play Again with Wi-Fi and mobile data off. |
 | Tracked AR | Unsupported test handset. Still requires a second device with ARCore support. |
 
 Only the menu was captured on the phone (Builds/Android/M1-menu.png). Player events were checked using Logcat. No camera image was copied from the device. See README for the offline test steps.
