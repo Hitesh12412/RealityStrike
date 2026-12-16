@@ -1,30 +1,172 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 using RealityStrike.Application;
+using RealityStrike.Presentation;
 
 namespace RealityStrike.Tests
 {
     public class LaunchTests
     {
+        static IEnumerator WaitForScene(string name)
+        {
+            var deadline = Time.realtimeSinceStartup + 20;
+            while (SceneManager.GetActiveScene().name != name && Time.realtimeSinceStartup < deadline)
+                yield return null;
+            Assert.AreEqual(name, SceneManager.GetActiveScene().name);
+            yield return null;
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+        }
+
+        static void Click(string caption)
+        {
+            Canvas.ForceUpdateCanvases();
+            var button = Object.FindObjectsByType<Button>(FindObjectsInactive.Exclude)
+                .FirstOrDefault(b => b.name == caption || b.GetComponentInChildren<Text>()?.text == caption);
+            Assert.IsNotNull(button, caption);
+            var system = EventSystem.current;
+            var e = new PointerEventData(system) { position = button.transform.position };
+            var hits = new List<RaycastResult>();
+            system.RaycastAll(e,hits);
+            Assert.IsNotEmpty(hits,$"{caption} at {e.position}, screen {Screen.width}x{Screen.height}");
+            Assert.AreEqual(button.gameObject,hits[0].gameObject,caption);
+            ExecuteEvents.Execute(hits[0].gameObject,e,ExecuteEvents.pointerClickHandler);
+        }
+
+        // Only render the synthetic Editor scene. Never sample a handset camera.
+        static IEnumerator Preview(string name)
+        {
+#if UNITY_EDITOR
+            if (!System.Environment.GetCommandLineArgs().Contains("-trainingPreview")) yield break;
+            var view = Camera.main;
+            var canvas = GameObject.Find("Interface").GetComponent<Canvas>();
+            var backdrop = GameObject.Find("Live texture")?.GetComponent<RawImage>();
+            var output = RenderTexture.GetTemporary(1640,720,24);
+            var saved = RenderTexture.active;
+            var pixels = new Texture2D(output.width,output.height,TextureFormat.RGB24,false);
+            try
+            {
+                view.targetTexture = output;
+                canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                canvas.worldCamera = view;
+                canvas.planeDistance = view.nearClipPlane + .03f;
+                canvas.sortingOrder = 10;
+                if (backdrop)
+                {
+                    backdrop.texture = Texture2D.grayTexture;
+                    backdrop.rectTransform.sizeDelta = new Vector2(1800,1000);
+                    backdrop.enabled = true;
+                }
+                yield return new WaitForSeconds(.45f);
+                RenderTexture.active = output;
+                pixels.ReadPixels(new Rect(0,0,output.width,output.height),0,0);
+                pixels.Apply();
+                System.IO.File.WriteAllBytes("Logs/M1-" + name + ".png", pixels.EncodeToPNG());
+            }
+            finally
+            {
+                if (backdrop) backdrop.enabled = false;
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = 0;
+                canvas.worldCamera = null;
+                view.targetTexture = null;
+                RenderTexture.active = saved;
+                RenderTexture.ReleaseTemporary(output);
+                Object.Destroy(pixels);
+            }
+#endif
+            yield return null;
+        }
+
         [UnityTest]
-        public IEnumerator BootstrapOpensLaunchPanel()
+        public IEnumerator CameraRoundSupportsTouchPauseReloadReplayAndExit()
         {
             yield return SceneManager.LoadSceneAsync("Bootstrap");
-            var deadline = Time.realtimeSinceStartup + 15;
-            while (SceneManager.GetActiveScene().name != Bootstrapper.Destination &&
-                   Time.realtimeSinceStartup < deadline)
-                yield return null;
-            Assert.AreEqual(Bootstrapper.Destination, SceneManager.GetActiveScene().name);
+            yield return WaitForScene(Bootstrapper.Destination);
+            yield return Preview("Menu");
+            Click("HOW TO PLAY");
             yield return null;
-            var panel = Object.FindFirstObjectByType<Presentation.SafeArea>();
-            Assert.IsNotNull(panel);
-            Assert.IsTrue(panel.GetComponentsInChildren<Text>().Any(t =>
-                t.font != null && t.text.Contains("LAUNCH OK")));
+            Click("GOT IT");
+            yield return null;
+            Click("CAMERA TRAINING");
+            yield return WaitForScene("ARGameplay");
+            var game = Object.FindAnyObjectByType<TrainingController>();
+            Assert.True(game.Playing);
+            yield return Preview("Round");
+            var system = EventSystem.current;
+            var e = new PointerEventData(system) { position = game.TargetScreen };
+            var hits = new List<RaycastResult>();
+            system.RaycastAll(e,hits);
+            Assert.IsNotEmpty(hits);
+            ExecuteEvents.Execute(hits[0].gameObject,e,ExecuteEvents.pointerDownHandler);
+            Assert.AreEqual(10,game.Round.Score);
+            Assert.AreEqual(29,game.Round.Ammo);
+            Click("Reload");
+            Assert.True(game.Round.Reloading);
+            Click("Pause");
+            var time = game.Round.SecondsLeft;
+            game.FireCenter();
+            yield return null;
+            Assert.AreEqual(time,game.Round.SecondsLeft);
+            Assert.IsFalse(game.Playing);
+            Click("RESUME");
+            yield return new WaitForSeconds(1.65f);
+            Assert.AreEqual(30,game.Round.Ammo);
+            Assert.AreEqual(89,game.Round.Reserve);
+            var readout = GameObject.Find("Reload").GetComponentsInChildren<Text>()
+                .Single(text => text.text.Contains("/"));
+            Assert.AreEqual("30  /  89",readout.text);
+            Click("Pause");
+            yield return null;
+            Click("RESTART");
+            yield return null;
+            Assert.AreEqual("30  /  90",readout.text);
+            Click("Fire");
+            Assert.AreEqual(29,game.Round.Ammo);
+            try
+            {
+                Time.timeScale = 25f;
+                var deadline = Time.realtimeSinceStartup + 24f;
+                while (game.Playing && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.True(game.Round.Finished);
+                Assert.AreEqual(0,game.Round.Health);
+            }
+            finally { Time.timeScale = 1; }
+            // A panel enabled in Update receives its canvas depth at the end of the frame.
+            yield return null;
+            Click("PLAY AGAIN");
+            yield return null;
+            Assert.AreEqual(100,game.Round.Health);
+            Assert.AreEqual(0,game.Round.Score);
+            Click("Pause");
+            yield return null;
+            Click("MAIN MENU");
+            yield return WaitForScene(Bootstrapper.Destination);
+            Assert.IsNull(Object.FindAnyObjectByType<TrainingController>());
+            Assert.AreEqual(1,Camera.allCamerasCount);
+        }
+
+        [UnityTest]
+        public IEnumerator ARChoiceUsesEditorPreviewWithoutStartingHardware()
+        {
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return WaitForScene("MainMenu");
+            Click("AR TRAINING");
+            yield return WaitForScene("ARGameplay");
+            var game = Object.FindAnyObjectByType<TrainingController>();
+            Assert.True(game.Playing);
+            game.Fire(new Vector2(-1,-1));
+            Assert.AreEqual(29,game.Round.Ammo);
+            Assert.AreEqual(0,game.Round.Score);
+            game.ExitToMenu();
+            yield return WaitForScene("MainMenu");
         }
     }
 }

@@ -1,0 +1,6 @@
+{
+  "name": "RealityStrike.TrainingRules.Tests",
+  "references": ["RealityStrike.Domain"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

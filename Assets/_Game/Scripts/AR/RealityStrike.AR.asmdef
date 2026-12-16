@@ -1,10 +1,11 @@
 {
-    "name":  "RealityStrike.AR",
-    "noEngineReferences":  false,
-    "references":  [
-                       "RealityStrike.Application"
-                   ],
-    "includePlatforms":  [
-
-                         ]
+    "name": "RealityStrike.AR",
+    "references": [
+        "Unity.InputSystem",
+        "UnityEngine.UI",
+        "Unity.XR.ARFoundation",
+        "Unity.XR.ARSubsystems",
+        "Unity.XR.CoreUtils",
+        "Unity.XR.Management"
+    ]
 }

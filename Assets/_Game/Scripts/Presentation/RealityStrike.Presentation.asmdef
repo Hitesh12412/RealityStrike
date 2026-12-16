@@ -3,7 +3,12 @@
     "noEngineReferences":  false,
     "references":  [
                        "RealityStrike.Application",
-                       "UnityEngine.UI"
+                       "UnityEngine.UI",
+                       "RealityStrike.Domain",
+                       "RealityStrike.Gameplay",
+                       "RealityStrike.AR",
+                       "RealityStrike.Effects",
+                       "Unity.InputSystem"
                    ],
     "includePlatforms":  [
 

@@ -1,6 +1,38 @@
 # Implementation status
 
-## M0 | Android setup
+## M1 | Solo training
+
+Branch milestone/m1, Android development version 0.1.0 (2). M0 remains available on milestone/m0. No room or network play is implemented.
+
+| Area | Implementation |
+|---|---|
+| Menu and HUD | MainMenu and ARGameplay, TrainingMenu, TrainingController, TrainingHud, ScreenUI, PanelShape. uGUI uses Input System pointer events, on-screen buttons and safe areas. |
+| Tracking | TrainingCamera controls explicit camera permission and one active source. RearCameraPreview selects a rear WebCamTexture and crops for rotation. AR uses XR Origin, the device pose driver, AR Session, AR Camera Background, horizontal plane manager and center raycast. Both URP renderers include the AR features. |
+| Rules | TrainingRound in the engine-independent Domain assembly snapshots TrainingConfig from Assets/_Game/Config/Training.asset. Timers advance only when active. Drone expiry costs game health. |
+| Art | Orbit and Sunbeam prefabs, generated mesh assets, StudioShell shader, animated aim feedback and local synthesized audio. Camera pose stays under the platform tracking provider. |
+| Tooling | M1.ps1, Scripts/Editor/M1.cs and TrainingSetup.cs set the package version, scene list, models, configuration, AR providers, menu and training scene. Test code lives in Assets/_Game/Tests. |
+
+Use the commands in [README](../README.md) from the project root. The PlayMode tests run a synthetic Editor session with no real camera input. Development Logcat reports mode and rule transitions without identifying or imaging people.
+
+### M1 verification on 16 December 2026
+
+Run each command in PowerShell from the Unity project root.
+
+| Command | Result |
+|---|---|
+| powershell -NoProfile -ExecutionPolicy Bypass -File .\M1.ps1 Prepare | Unity created and saved the scenes, renderer features, assets and prefab references. |
+| powershell -NoProfile -ExecutionPolicy Bypass -File .\M1.ps1 EditMode | 11 passed, 0 failed including eight round logic tests. |
+| powershell -NoProfile -ExecutionPolicy Bypass -File .\M1.ps1 PlayMode -Preview | 2 passed, 0 failed. Preview images are in Logs/M1-Menu.png and Logs/M1-Round.png. The gray field in Round is a simulated camera surface. |
+| powershell -NoProfile -ExecutionPolicy Bypass -File .\M1.ps1 Build | Exit 0. ARM64 APK, API 26 minimum and API 36 target. Android SDK apksigner verified the v2 signature. |
+| powershell -NoProfile -ExecutionPolicy Bypass -File .\M1.ps1 Install | Updated M0 via USB, launched and confirmed the menu and rear camera on Redmi A5. See [device results](DeviceTestMatrix.md). |
+
+The tests caught a missing CanvasRenderer on custom controls and now verify touch routing, help, restart after reload, energy display, health depletion, replay, exit and the Editor AR preview path. Physical plane tracking requires another device. No iOS build or camera denial test was performed.
+
+The local APK is Builds/Android/RealityStrike-M1-dev.apk, 65,025,186 bytes. SHA-256 A31C14FABD0D7128250E4B0AB2FFFC65DC6733249DFBF5CF3049B563A60733DB.
+
+Unity reported the existing four persistent allocations on batch shutdown and a deprecation warning for the development logging symbol (UAC0009). Neither stopped compilation. No sustained memory, FPS or thermal test has been performed.
+
+## M0 | Android setup (archived on milestone/m0)
 
 The original Get Started project is preserved at 97b5979 on main. Development branch is milestone/m0. Unity 6000.7.0f1 uses the installed Android Build Support, SDK, NDK and OpenJDK modules.
 
@@ -21,7 +53,7 @@ The first compile identified an ambiguous SafeArea reference. The Editor generat
 
 ## Gate
 
-M0 passed on 16 December 2026. The compiled development APK installed and displayed the expected landscape screen on a physical phone. See [device checks](DeviceTestMatrix.md) for test conditions and AR compatibility. Offline relaunch and iOS remain untested. No M1 features have been implemented.
+M0 passed on 16 December 2026. The compiled development APK installed and displayed the expected landscape screen on a physical phone. See [device checks](DeviceTestMatrix.md) for test conditions and AR compatibility. Offline relaunch and iOS remain untested. This section records the M0 checkpoint only.
 
 ## Final Android artifact
 

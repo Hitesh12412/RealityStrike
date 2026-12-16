@@ -4,8 +4,19 @@
     "references":  [
                        "RealityStrike.Application",
                        "RealityStrike.Presentation",
-                       "Unity.XR.ARCore.Editor", "Unity.XR.Management",
-                       "Unity.XR.Management.Editor"
+                       "Unity.XR.ARCore.Editor",
+                       "Unity.XR.Management",
+                       "Unity.XR.Management.Editor",
+                       "RealityStrike.Domain",
+                       "RealityStrike.Gameplay",
+                       "RealityStrike.AR",
+                       "RealityStrike.Effects",
+                       "Unity.InputSystem",
+                       "Unity.XR.ARFoundation",
+                       "Unity.XR.ARSubsystems",
+                       "Unity.XR.CoreUtils",
+                       "Unity.RenderPipelines.Universal.Runtime",
+                       "Unity.RenderPipelines.Core.Runtime"
                    ],
     "includePlatforms":  [
                              "Editor"

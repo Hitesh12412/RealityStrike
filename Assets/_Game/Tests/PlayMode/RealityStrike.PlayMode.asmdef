@@ -1,5 +1,5 @@
 {
   "name": "RealityStrike.PlayMode",
-  "references": ["RealityStrike.Application", "RealityStrike.Presentation", "UnityEngine.UI"],
+  "references": ["RealityStrike.Application", "RealityStrike.Presentation", "UnityEngine.UI", "RealityStrike.Domain"],
   "optionalUnityReferences": ["TestAssemblies"]
 }

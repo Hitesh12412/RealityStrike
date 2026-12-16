@@ -1,0 +1,4 @@
+{
+  "name": "RealityStrike.Gameplay",
+  "references": ["RealityStrike.Domain"]
+}

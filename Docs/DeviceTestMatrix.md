@@ -1,5 +1,21 @@
 # Physical device checks
 
+## M1 | Redmi A5, Android 15, 16 December 2026
+
+| Check | Result |
+|---|---|
+| USB upgrade and launch | Passed. 0.1.0 (2) installed over M0, cold start succeeded. Both training choices, sound and help appeared in landscape. |
+| Camera Training | Passed startup. Permission was granted, Camera2 opened camera 0, selected 30 FPS and delivered frames to the app. The rate is a camera configuration, not a measured game frame rate. |
+| Tap, score and health | Confirmed live hits added 10 points, misses consumed energy and successive expiries removed 10 health each. |
+| Empty reload | Confirmed at 240 points. At 11:28:22 the HUD state was 0 loaded and 90 reserve. At 11:28:23 it was 30 loaded and 60 reserve. Further hits increased the score to 270. |
+| Pause | The phone stopped preview, closed the camera and logged a pause with 270 points, 30 health and 11 / 60 energy. |
+| Fallback | At 11:29:11 the AR path reported unavailable, opened camera training, reset to 0 points / 100 health / 30 loaded / 90 reserve, then scored a hit. |
+| Tracked AR | Unsupported test handset. Still requires a second device with ARCore support. |
+
+Only the menu was captured on the phone (Builds/Android/M1-menu.png). Player events were checked using Logcat. No camera image was copied from the device. See README for the offline test steps.
+
+## M0 | Startup
+
 | Build | Phone and Android version | Install | Landscape launch | Resume | Cold restart | Offline relaunch |
 |---|---|---|---|---|---|---|
 | M0 development 0.0.1 (1) | Redmi A5 (25028RN03I), Android 15 (API 35), ARM64 | Passed | Passed | Passed | Passed | Not tested |

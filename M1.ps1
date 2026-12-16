@@ -1,8 +1,9 @@
-param([ValidateSet("Build","Prepare","EditMode","PlayMode","Install")][string]$Action="Build")
+param([ValidateSet("Build","Prepare","EditMode","PlayMode","Install")][string]$Action="Build",
+      [switch]$Preview)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 $editor = "C:\Program Files\Unity\Hub\Editor\6000.7.0f1\Editor"
-$apk = "Builds\Android\RealityStrike-dev.apk"
+$apk = "Builds\Android\RealityStrike-M1-dev.apk"
 if ($Action -eq "Install") {
     $adb = "$editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\adb.exe"
     if (!(Test-Path $apk)) { throw "Build the APK first." }
@@ -10,7 +11,7 @@ if ($Action -eq "Install") {
     if ((& $adb get-state) -ne "device") { throw "Connect one unlocked, authorized USB device." }
     & $adb install -r $apk
     if ($LASTEXITCODE) { throw "APK installation failed." }
-    & $adb shell monkey -p com.hksut.realitystrike -c android.intent.category.LAUNCHER 1
+    & $adb shell am start -W -n com.hksut.realitystrike/com.unity3d.player.UnityPlayerGameActivity
     if ($LASTEXITCODE) { throw "Launch failed." }
     return
 }
@@ -18,21 +19,26 @@ if (Test-Path Temp/UnityLockfile) {
     try {
         $lock = [IO.File]::Open((Resolve-Path Temp/UnityLockfile),"Open","ReadWrite","None")
         $lock.Close()
-    } catch { throw "Close the Unity Editor before running M0." }
+    } catch { throw "Close the Unity Editor before running M1." }
 }
 New-Item -ItemType Directory -Force Logs | Out-Null
-$log = "Logs/M0-$Action.log"
+$log = "Logs/M1-$Action.log"
 $flags = "-batchmode -nographics -projectPath `"$PSScriptRoot`" -buildTarget Android -logFile $log"
+if ($Preview -and $Action -eq "PlayMode") {
+    $flags = $flags.Replace("-nographics","-force-d3d11 -trainingPreview")
+}
 $test = $Action -in "EditMode","PlayMode"
 if ($test) {
     $result = "Logs/$Action-$([guid]::NewGuid()).xml"
-    $flags += " -runTests -testPlatform $Action -assemblyNames RealityStrike.$Action -testResults $result"
+    $assemblies = "RealityStrike.$Action"
+    if ($Action -eq "EditMode") { $assemblies += ";RealityStrike.TrainingRules.Tests" }
+    $flags += " -runTests -testPlatform $Action -assemblyNames $assemblies -testResults $result"
 } else {
-    $flags += " -quit -executeMethod RealityStrike.Editor.M0.$Action"
+    $flags += " -quit -executeMethod RealityStrike.Editor.M1.$Action"
 }
 $process = Start-Process "$editor\Unity.exe" -ArgumentList $flags -PassThru -WindowStyle Hidden
 $process.WaitForExit()
-Get-Content $log -Tail 12
+Get-Content $log -Tail 12 | ForEach-Object { $_.Substring(0, [Math]::Min(250, $_.Length)) }
 if ($process.ExitCode) { throw "Unity exited with code $($process.ExitCode). See $log" }
 if ($test) {
     $run = ([xml](Get-Content $result -Raw)).'test-run'
