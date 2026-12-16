@@ -288,8 +288,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 4966719baa26e4b0e8231a24d9bd491a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Unity.XR.ARFoundation::UnityEngine.XR.ARFoundation.ARCameraManager
-  m_FocusMode: 1
-  m_LightEstimationMode: 0
+  m_FocusMode: -1
+  m_LightEstimationMode: -1
   m_AutoFocus: 1
   m_ImageStabilization: 0
   m_LightEstimation: 0
@@ -940,7 +940,10 @@ MonoBehaviour:
   body: {fileID: 12800000, guid: 10cf4f1c35578f2418edd4550de12181, type: 3}
   display: {fileID: 12800000, guid: 37a92c0fb8ad1444b8eea9fc144bc192, type: 3}
   config: {fileID: 11400000, guid: 0d9623161161d2a4eb7634f89518c70b, type: 2}
-  equipment: {fileID: 2896651569351029589, guid: 37126453ad3022a47b81c0cb19ab5849, type: 3}
+  loadout:
+  - {fileID: 2896651569351029589, guid: 37126453ad3022a47b81c0cb19ab5849, type: 3}
+  - {fileID: 4390933032359662596, guid: 671ef22cdb6c202469524cf523854f06, type: 3}
+  - {fileID: 8417931790457101650, guid: 9baa69142d32a0c4a8c269e3073e02e8, type: 3}
   drone: {fileID: 9084036092647848955, guid: b57a1baf04341134a902424678a6f6d5, type: 3}
 --- !u!114 &1986404018
 MonoBehaviour:

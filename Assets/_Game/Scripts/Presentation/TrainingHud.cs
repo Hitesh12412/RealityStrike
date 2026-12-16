@@ -18,7 +18,8 @@ namespace RealityStrike.Presentation
         }
 
         RectTransform hud, overlay, card, reticle, lifetime;
-        Text health, points, clock, energy, reloadText, prompt, mode, heading, message;
+        Text health, points, clock, energy, reloadText, prompt, mode, heading, message, model;
+        public void Model(string title) => model.text = title + "    >";
         Button primary, secondary, quit;
         PanelShape healthFill, reloadFill, remaining, promptBg;
         int lastHealth = -1, lastAmmo = -1, lastReserve = -1, lastScore = -1, lastTime = -1;
@@ -48,6 +49,8 @@ namespace RealityStrike.Presentation
             Panel(pause.transform,"Bar",Middle,-9,0,9,28,Color.white);
             Panel(pause.transform,"Bar",Middle,9,0,9,28,Color.white);
 
+            model = ui.Button(hud,"Swap",BL,151,210,231,65,Plate,Cyan,game.Swap,23)
+                .GetComponentInChildren<Text>();
             var reload = Panel(hud,"Reload",BL,151,107,231,126,Plate,16);
             Clickable(reload,game.Reload);
             energy = ui.Label(reload.transform,"30  /  90",Middle,0,24,210,60,39,Color.white,true);
@@ -57,6 +60,7 @@ namespace RealityStrike.Presentation
 
             var fire = Panel(hud,"Fire",BR,-134,126,155,155,Plate,0,80);
             Clickable(fire,game.FireCenter);
+            fire.gameObject.AddComponent<HoldFire>().Controller = game;
             Panel(fire.transform,"Edge",Middle,0,0,145,145,Orange,0,5);
             Panel(fire.transform,"Inner",Middle,0,0,130,130,Orange,0,66);
             ui.Label(fire.transform,"FIRE",Middle,0,0,106,60,31,Ink,true);

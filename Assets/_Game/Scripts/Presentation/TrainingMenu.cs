@@ -1,15 +1,18 @@
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using RealityStrike.Effects;
 using static RealityStrike.Presentation.ScreenUI;
 
 namespace RealityStrike.Presentation
 {
-    public sealed class TrainingMenu : MonoBehaviour
+    [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+    public sealed partial class TrainingMenu : MonoBehaviour
     {
         [SerializeField] Font body, display;
         [SerializeField] Texture2D arena;
         [SerializeField] RectTransform safe;
+        [SerializeField] BlasterView[] loadout;
         internal static bool RequestAR { get; private set; }
         internal static bool Muted { get; private set; }
         bool loading;
@@ -63,6 +66,9 @@ namespace RealityStrike.Presentation
             sound = ui.Button(safe,"SOUND ON",TR,-116,-57,174,62,Plate,IceText,ToggleSound,22)
                 .GetComponentInChildren<Text>();
             sound.text = Muted ? "SOUND OFF" : "SOUND ON";
+            if (!Object.FindAnyObjectByType<AudioListener>())
+                Camera.main.gameObject.AddComponent<AudioListener>();
+            Fill(safe,"Loadout panel").gameObject.AddComponent<LoadoutPanel>().Build(ui,safe,loadout);
             help = Fill(safe, "Instructions").gameObject;
             ui.Button(safe, "HOW TO PLAY", BR,-151,68,236,64,Plate,IceText,()=>help.SetActive(true),22);
             help.transform.SetAsLastSibling();
@@ -71,7 +77,7 @@ namespace RealityStrike.Presentation
             ui.Label(card,"HOW TO PLAY",Middle,0,190,680,86,54,Cyan,true);
             ui.Label(card, "Stay still in a clear, private area. Only the floating drones score.\n\n" +
                 "Camera training overlays drones on your rear camera. AR training places them above a scanned floor on supported phones.\n\n" +
-                "Tap a drone for points. An expired drone costs health. Reload when energy runs low. Camera images stay on this device.",
+                "Tap drones or hold FIRE. Tap the model name above RELOAD to switch. Escaped drones cost health. Images stay on this device.",
                 Middle,0,16,670,266,26,IceText,false,TextAnchor.MiddleLeft);
             ui.Button(card, "GOT IT", Middle,0,-185,340,70,Cyan,Ink,()=>help.SetActive(false));
             help.SetActive(false);

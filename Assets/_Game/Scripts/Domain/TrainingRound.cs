@@ -55,6 +55,14 @@ namespace RealityStrike.Domain
             return true;
         }
 
+        // A swap changes future intervals without cancelling the current cooldown or reload.
+        public void SetShotInterval(float seconds)
+        {
+            if (!(seconds > 0) || float.IsInfinity(seconds))
+                throw new ArgumentOutOfRangeException(nameof(seconds));
+            rules.ShotInterval = seconds;
+        }
+
         public bool TryReload()
         {
             if (Finished || Reloading || Ammo == rules.MagazineSize || Reserve == 0) return false;

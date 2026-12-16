@@ -8,6 +8,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 using RealityStrike.Application;
+using RealityStrike.Effects;
 using RealityStrike.Presentation;
 
 namespace RealityStrike.Tests
@@ -83,6 +84,75 @@ namespace RealityStrike.Tests
             }
 #endif
             yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator PreviewEquipAndSwitchWithoutResettingRound()
+        {
+            const string key = "training.blaster.v1";
+            int original = PlayerPrefs.GetInt(key,-1);
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("MainMenu");
+                yield return WaitForScene("MainMenu");
+                Click("LOADOUT");
+                yield return null;
+                foreach (var caption in new[]{"SUNBEAM","COMET M","STRIKER L"})
+                {
+                    Click(caption);
+                    yield return null;
+                    Assert.AreEqual(caption,Object.FindAnyObjectByType<BlasterView>().Title);
+                    Click("TEST FIRE");
+                    yield return Preview("Loadout-" + caption.Replace(" ",""));
+                }
+                Click("EQUIP");
+                yield return null;
+                Assert.AreEqual(1,PlayerPrefs.GetInt(key));
+                Click("CAMERA TRAINING");
+                yield return WaitForScene("ARGameplay");
+                var game = Object.FindAnyObjectByType<TrainingController>();
+                Assert.AreEqual(1,game.SelectedModel);
+                game.Fire(game.TargetScreen);
+                Click("Swap");
+                Assert.AreEqual(2,game.SelectedModel);
+                Assert.AreEqual(10,game.Round.Score);
+                Assert.AreEqual(29,game.Round.Ammo);
+                Click("Reload");
+                Click("Swap");
+                Assert.AreEqual(2,game.SelectedModel);
+                yield return new WaitForSeconds(1.65f);
+                yield return Preview("Comet");
+                var pose = Camera.main.transform.rotation;
+                var model = Object.FindAnyObjectByType<BlasterView>();
+                var shell = model.transform.GetChild(0);
+                var rest = shell.localRotation;
+                game.FireCenter();
+                yield return null;
+                Assert.Greater(Quaternion.Angle(rest,shell.localRotation),5f);
+                Assert.Less(Quaternion.Angle(pose,Camera.main.transform.rotation),.001f);
+                Click("Swap");
+                Assert.AreEqual(0,game.SelectedModel);
+                Assert.AreEqual(89,game.Round.Reserve);
+                Click("Swap");
+                Assert.AreEqual(1,game.SelectedModel);
+                yield return Preview("Striker");
+                var trigger = GameObject.Find("Fire");
+                var pointer = new PointerEventData(EventSystem.current) { pointerId = 9 };
+                ExecuteEvents.Execute(trigger,pointer,ExecuteEvents.pointerDownHandler);
+                yield return new WaitForSeconds(.85f);
+                ExecuteEvents.Execute(trigger,pointer,ExecuteEvents.pointerUpHandler);
+                int afterHold = game.Round.Ammo;
+                Assert.Less(afterHold,28);
+                yield return new WaitForSeconds(.3f);
+                Assert.AreEqual(afterHold,game.Round.Ammo);
+                game.ExitToMenu();
+                yield return WaitForScene("MainMenu");
+            }
+            finally
+            {
+                if (original<0) PlayerPrefs.DeleteKey(key); else PlayerPrefs.SetInt(key,original);
+                PlayerPrefs.Save();
+            }
         }
 
         [UnityTest]

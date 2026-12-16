@@ -1,6 +1,18 @@
-# Reality Strike | M1 solo training
+# Reality Strike | M1 solo training and loadout
 
 Open RealityStrike in landscape. **Camera Training** works on the Redmi A5 without ARCore. **AR Training** places targets above a detected surface on supported phones. Both modes use the rear camera. Only rendered drones can score. The app does not identify people, record images or transmit video.
+
+## Pick a blaster
+
+Open **Loadout** on the menu. Select a model, tap **Test Fire** for its sound and recoil, then **Equip**. Sound can be toggled on the main menu. Your choice is saved on this phone.
+
+| Model | Style | Feedback |
+|---|---|---|
+| Striker L (default) | SCAR-L inspired | Fast, bright pulse and light kick |
+| Comet M | AKM inspired | Deep, slower boom and strong kick |
+| Sunbeam | Original energy blaster | Smooth laser chirp and medium kick |
+
+During training, tap the name above **Reload** to cycle models, or press Q in the Editor. Switching preserves the energy pool, score and timer. Wait for an active reload to finish. Hold **Fire** to repeat at the center ring or tap an individual drone. Recoil moves only the model.
 
 ## Play a round
 
@@ -19,7 +31,7 @@ Use an ARM64 phone on Android 8.0 or newer. In Settings > About phone, tap Build
     cd C:\Users\hksut\RealityStrike
     powershell -NoProfile -ExecutionPolicy Bypass -File .\M1.ps1 Install
 
-The script uses the embedded platform-tools adb to install Builds\Android\RealityStrike-M1-dev.apk with -r and start com.hksut.realitystrike. If unauthorized, acknowledge the USB prompt. For a missing phone check the cable, USB mode and vendor driver. For a signing conflict keep the original signing key or use another app ID to preserve data. Alternatively copy the APK to Downloads on the phone and open it in Files. You can revoke USB debugging or temporary install permissions afterward.
+The script uses the embedded platform-tools adb to install Builds\Android\RealityStrike-M1-loadout.apk with -r and start com.hksut.realitystrike. If unauthorized, acknowledge the USB prompt. For a missing phone check the cable, USB mode and vendor driver. For a signing conflict keep the original signing key or use another app ID to preserve data. Alternatively copy the APK to Downloads on the phone and open it in Files. You can revoke USB debugging or temporary install permissions afterward.
 
 ## Build and test on Windows
 
@@ -36,7 +48,7 @@ Logs/M1-*.log and Logs/*Mode-*.xml contain the results. Build also runs Prepare.
 
 - Assets/_Game/Scenes contains Bootstrap, MainMenu and ARGameplay. Lobby, Calibration, NetworkSandbox and Results remain placeholders. Solo results appear within ARGameplay.
 - Assets/_Game/Config/Training.asset holds the round rules and target lifetime. Domain contains the engine-independent round. Presentation owns the menu, HUD and touch interactions. AR owns permissions, rear preview, tracking and teardown.
-- Effects builds original mesh assets and synthesizes sounds locally. Reality Strike > Rebuild training models regenerates the Sunbeam and Orbit prefabs and their meshes. Editor/TrainingSetup.cs wires the scenes, XR components, renderer features and UI, preserving existing M1 scene edits.
+- Effects builds original mesh assets and synthesizes sounds locally. Reality Strike > Rebuild training models regenerates all three blasters and the Orbit drone. Editor/TrainingSetup.cs wires the scenes, loadout, XR components, renderer features and UI. For synthetic previews run the PlayMode command with -Preview and inspect Logs/M1-*.png.
 - Android uses Mobile URP, fixed landscape, ARM64 IL2CPP, minimum API 26 and automatic target SDK. XR is initialized only on demand. Package versions are in Packages/manifest.json and packages-lock.json. The engine analytics module is a transitive dependency of AR Foundation and Entities. Analytics submission is off. No advertising, Firebase or online game services are initialized.
 - The title backdrop is original generated art. The display and text fonts are Tomorrow Black Italic and Barlow SemiBold from the Google Fonts repository, with each OFL license in Assets/_Game/Art/Fonts.
 - M0 is preserved on milestone/m0. Check out that branch separately for its historical setup and launcher. See [implementation status](Docs/ImplementationStatus.md) for verification scope.

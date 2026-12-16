@@ -16,7 +16,7 @@ namespace RealityStrike.Presentation
         [SerializeField] TrainingHud hud;
         [SerializeField] Font body, display;
         [SerializeField] TrainingConfig config;
-        [SerializeField] BlasterView equipment;
+        [SerializeField] BlasterView[] loadout;
         [SerializeField] TargetView drone;
 
         enum Phase { Waiting, Playing, Paused, Results, Leaving }
@@ -26,6 +26,8 @@ namespace RealityStrike.Presentation
         TrainingRound round;
         TargetView target;
         BlasterView blaster;
+        BlasterView[] instances;
+        public int SelectedModel { get; private set; }
         Vector3 floor, side;
         bool placed;
         int sequence;
@@ -36,7 +38,7 @@ namespace RealityStrike.Presentation
         public Vector3 TargetScreen => View.WorldToScreenPoint(target.transform.position);
 
         public void Configure(TrainingCamera cameraSource, RectTransform frame, RectTransform insets,
-            TrainingHud overlay, Font font, Font title, TrainingConfig settings, BlasterView model, TargetView marker)
+            TrainingHud overlay, Font font, Font title, TrainingConfig settings, TargetView marker)
         {
             source = cameraSource;
             previewFrame = frame;
@@ -45,7 +47,6 @@ namespace RealityStrike.Presentation
             body = font;
             display = title;
             config = settings;
-            equipment = model;
             drone = marker;
         }
 
@@ -53,12 +54,41 @@ namespace RealityStrike.Presentation
         {
             hud.Build(safe, body, display, this);
             target = Instantiate(drone);
-            blaster = Instantiate(equipment);
-            blaster.Attach(View);
-            blaster.Muted = TrainingMenu.Muted;
+            instances = new BlasterView[loadout.Length];
+            Equip(LoadoutPanel.Selected);
             SizePreview();
             Restart();
         }
+
+        public void Swap()
+        {
+            if (!Playing || round.Finished) return;
+            if (round.Reloading) { hud.Hint("Finish reloading to switch",Orange); return; }
+            Equip((SelectedModel + 1) % loadout.Length);
+            LoadoutPanel.Choose(SelectedModel);
+            hud.Hint(blaster.Title,Cyan,.85f);
+            Trace("switched to " + blaster.Title);
+        }
+
+        void Equip(int index)
+        {
+            if (blaster) blaster.gameObject.SetActive(false);
+            SelectedModel = index;
+            if (!instances[index])
+            {
+                instances[index] = Instantiate(loadout[index]);
+                instances[index].Attach(View);
+            }
+            blaster = instances[index];
+            blaster.Muted = TrainingMenu.Muted;
+            blaster.gameObject.SetActive(true);
+            blaster.Equip();
+            hud.Model(blaster.Title);
+            UpdateInterval();
+        }
+
+        void UpdateInterval() =>
+            round?.SetShotInterval(SelectedModel == 0 ? config.Rules.ShotInterval : blaster.Interval);
 
         void SizePreview()
         {
@@ -158,6 +188,7 @@ namespace RealityStrike.Presentation
         {
             bool fresh = round == null;
             round ??= new TrainingRound(config.Rules);
+            UpdateInterval();
             phase = Phase.Playing;
             hud.SetActive(true);
             blaster.gameObject.SetActive(true);
@@ -190,6 +221,7 @@ namespace RealityStrike.Presentation
             if (Keyboard.current != null)
             {
                 if (Keyboard.current.rKey.wasPressedThisFrame) Reload();
+                if (Keyboard.current.qKey.wasPressedThisFrame) Swap();
                 if (Keyboard.current.spaceKey.wasPressedThisFrame) FireCenter();
             }
 
@@ -351,8 +383,10 @@ namespace RealityStrike.Presentation
         void OnApplicationPause(bool paused) { if (paused) Pause(); }
         void OnApplicationFocus(bool focused) { if (!focused) Pause(); }
 
-        [System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
-        void Trace(string kind) =>
-            Debug.Log($"Training {kind} | score {round.Score} hp {round.Health} energy {round.Ammo}/{round.Reserve}");
+        void Trace(string kind)
+        {
+            if (Debug.isDebugBuild)
+                Debug.Log($"Training {kind} | score {round.Score} hp {round.Health} energy {round.Ammo}/{round.Reserve} | {blaster.Title}");
+        }
     }
 }

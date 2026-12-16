@@ -7,6 +7,23 @@ namespace RealityStrike.Tests
     public sealed class TrainingRoundTests
     {
         [Test]
+        public void ChangingStyleCannotSkipCooldownOrGrantEnergy()
+        {
+            var round = new TrainingRound(new TrainingRules());
+            round.SetShotInterval(.26f);
+            Assert.True(round.TryFire());
+            round.SetShotInterval(.14f);
+            round.Tick(.16f);
+            Assert.False(round.TryFire());
+            round.Tick(.12f);
+            Assert.True(round.TryFire());
+            round.Tick(.15f);
+            Assert.True(round.TryFire());
+            Assert.AreEqual(27,round.Ammo);
+            Assert.Throws<ArgumentOutOfRangeException>(() => round.SetShotInterval(0));
+        }
+
+        [Test]
         public void OnlyOneImmediateHitPerAcceptedShot()
         {
             var game = new TrainingRound(new TrainingRules());

@@ -99,6 +99,69 @@ namespace RealityStrike.Effects
                 Ring(color, inner, outer, front, back, bevel, center - arc / 2f + i * 360f / count, arc);
         }
 
+        // A hard-surface panel with flat bevels along all twelve edges.
+        internal void Panel(Color32 color, Vector3 center, Vector3 size, float bevel, Vector3 tilt = default)
+        {
+            var rotate = Quaternion.Euler(tilt);
+            var half = size * .5f;
+            var inset = half - Vector3.one * Mathf.Min(bevel, .92f * Mathf.Min(half.x, half.y, half.z));
+            var axes = new[] { Vector3.right, Vector3.up, Vector3.forward };
+            void Face(Vector3 normal, params Vector3[] points)
+            {
+                int k = vertices.Count;
+                bool reverse = Vector3.Dot(Vector3.Cross(points[1] - points[0], points[2] - points[0]), normal) < 0;
+                foreach (var point in points)
+                {
+                    vertices.Add(center + rotate * point);
+                    normals.Add(rotate * normal.normalized);
+                    colors.Add(color);
+                }
+                for (int i = 2; i < points.Length; i++)
+                    Triangle(k, k + (reverse ? i : i - 1), k + (reverse ? i - 1 : i));
+            }
+
+            for (int i = 0; i < 3; i++)
+            {
+                int j = (i + 1) % 3, k = (i + 2) % 3;
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    var n = axes[i] * s;
+                    var p = n * half[i];
+                    var u = axes[j] * inset[j];
+                    var v = axes[k] * inset[k];
+                    Face(n, p-u-v, p+u-v, p+u+v, p-u+v);
+                    for (int t = -1; t <= 1; t += 2)
+                    {
+                        var a = p + t * u;
+                        var b = n * inset[i] + axes[j] * (t * half[j]);
+                        Face(n + t * axes[j], a-v, b-v, b+v, a+v);
+                    }
+                }
+            }
+            for (int x = -1; x <= 1; x += 2)
+            for (int y = -1; y <= 1; y += 2)
+            for (int z = -1; z <= 1; z += 2)
+            {
+                var n = new Vector3(x, y, z);
+                Face(n, Vector3.Scale(n, new Vector3(half.x, inset.y, inset.z)),
+                    Vector3.Scale(n, new Vector3(inset.x, half.y, inset.z)),
+                    Vector3.Scale(n, new Vector3(inset.x, inset.y, half.z)));
+            }
+        }
+
+        internal void Arch(Color32 color, Vector3 center, float inner, float outer, float width,
+            float angle, float arc, float bevel)
+        {
+            int start = vertices.Count;
+            Ring(color, inner, outer, -width * .5f, width * .5f, bevel, angle, arc);
+            var rotation = Quaternion.Euler(0, -90f, 0);
+            for (int i = start; i < vertices.Count; i++)
+            {
+                vertices[i] = center + rotation * vertices[i];
+                normals[i] = rotation * normals[i];
+            }
+        }
+
         internal Transform Bake(Transform parent, string name)
         {
             if (!AssetDatabase.IsValidFolder("Assets/_Game/Art"))

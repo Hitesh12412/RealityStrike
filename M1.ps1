@@ -3,7 +3,7 @@ param([ValidateSet("Build","Prepare","EditMode","PlayMode","Install")][string]$A
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 $editor = "C:\Program Files\Unity\Hub\Editor\6000.7.0f1\Editor"
-$apk = "Builds\Android\RealityStrike-M1-dev.apk"
+$apk = "Builds\Android\RealityStrike-M1-loadout.apk"
 if ($Action -eq "Install") {
     $adb = "$editor\Data\PlaybackEngines\AndroidPlayer\SDK\platform-tools\adb.exe"
     if (!(Test-Path $apk)) { throw "Build the APK first." }

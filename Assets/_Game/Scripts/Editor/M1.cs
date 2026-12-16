@@ -32,8 +32,8 @@ namespace RealityStrike.Editor
 
         static void PrepareAssets()
         {
-            PlayerSettings.bundleVersion = "0.1.0";
-            PlayerSettings.Android.bundleVersionCode = 2;
+            PlayerSettings.bundleVersion = "0.1.1";
+            PlayerSettings.Android.bundleVersionCode = 3;
             PrepareTraining();
             EditorBuildSettings.scenes = Names.Select(n =>
                 new EditorBuildSettingsScene(Root + "Scenes/" + n + ".unity", true)).ToArray();
@@ -83,7 +83,7 @@ namespace RealityStrike.Editor
             EditorUserBuildSettings.buildAppBundle = false;
             EditorUserBuildSettings.exportAsGoogleAndroidProject = false;
             Directory.CreateDirectory("Builds/Android");
-            const string apk = "Builds/Android/RealityStrike-M1-dev.apk";
+            const string apk = "Builds/Android/RealityStrike-M1-loadout.apk";
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 target = BuildTarget.Android, locationPathName = apk,
                 scenes = EditorBuildSettings.scenes.Select(s => s.path).ToArray(),

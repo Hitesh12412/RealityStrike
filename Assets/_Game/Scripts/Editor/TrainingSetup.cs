@@ -23,7 +23,8 @@ namespace RealityStrike.Editor
     public static partial class M1
     {
         const string Art = Root + "Art/";
-        const string Model = Root + "Prefabs/Sunbeam.prefab";
+        static readonly string[] ModelsPaths = {Root + "Prefabs/Sunbeam.prefab",
+            Root + "Prefabs/StrikerL.prefab", Root + "Prefabs/CometM.prefab"};
         const string Marker = Root + "Prefabs/Orbit.prefab";
         const string Rules = Root + "Config/Training.asset";
         const string MenuScene = Root + "Scenes/MainMenu.unity";
@@ -35,14 +36,14 @@ namespace RealityStrike.Editor
         [MenuItem("Reality Strike/Rebuild training models")]
         public static void Models()
         {
-            BlasterView.CreatePrefab(Model);
+            for (int i=0;i<ModelsPaths.Length;i++) BlasterView.CreatePrefab(ModelsPaths[i],i);
             TargetView.CreatePrefab(Marker);
             AssetDatabase.SaveAssets();
         }
 
         static void PrepareTraining()
         {
-            if (!File.Exists(Model) || !File.Exists(Marker)) Models();
+            if (ModelsPaths.Any(path => !File.Exists(path)) || !File.Exists(Marker)) Models();
             if (!File.Exists(Rules)) AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<TrainingConfig>(),Rules);
             foreach (string preset in new[] {"Mobile", "PC"})
             {
@@ -66,9 +67,15 @@ namespace RealityStrike.Editor
                 canvas.gameObject.AddComponent<TrainingMenu>().Configure(body,display,Asset<Texture2D>(Art+"Arena.png"),safe);
                 Save(MenuScene);
             }
+            AssignModels(Object.FindAnyObjectByType<TrainingMenu>(),MenuScene);
             if (File.Exists(GameScene)) EditorSceneManager.OpenScene(GameScene);
             else EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
-            if (Object.FindAnyObjectByType<TrainingController>()) return;
+            var existing = Object.FindAnyObjectByType<TrainingController>();
+            if (existing)
+            {
+                AssignModels(existing,GameScene);
+                return;
+            }
             var source = CreateSource(out var frame);
             var ui = Overlay(out var insets);
             var touch = new GameObject("Tap surface",typeof(RectTransform),typeof(Image),typeof(TrainingHud));
@@ -81,9 +88,20 @@ namespace RealityStrike.Editor
             touch.GetComponent<Image>().color = Color.clear;
             ui.gameObject.AddComponent<TrainingController>().Configure(source,frame,insets,
                 touch.GetComponent<TrainingHud>(),body,display,Asset<TrainingConfig>(Rules),
-                Asset<GameObject>(Model).GetComponent<BlasterView>(),
                 Asset<GameObject>(Marker).GetComponent<TargetView>());
+            AssignModels(ui.GetComponent<TrainingController>(),GameScene);
             Save(GameScene);
+        }
+
+        static void AssignModels(Object owner, string path)
+        {
+            var serialized = new SerializedObject(owner);
+            var array = serialized.FindProperty("loadout");
+            array.arraySize = ModelsPaths.Length;
+            for (int i=0;i<array.arraySize;i++)
+                array.GetArrayElementAtIndex(i).objectReferenceValue =
+                    Asset<GameObject>(ModelsPaths[i]).GetComponent<BlasterView>();
+            if (serialized.ApplyModifiedPropertiesWithoutUndo()) Save(path);
         }
 
         static void Save(string path)

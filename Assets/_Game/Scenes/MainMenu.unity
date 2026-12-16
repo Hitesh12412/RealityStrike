@@ -155,6 +155,10 @@ MonoBehaviour:
   display: {fileID: 12800000, guid: 37a92c0fb8ad1444b8eea9fc144bc192, type: 3}
   arena: {fileID: 2800000, guid: a70a58b1054d0cd4aa7c4de03b597f95, type: 3}
   safe: {fileID: 1738290245}
+  loadout:
+  - {fileID: 2896651569351029589, guid: 37126453ad3022a47b81c0cb19ab5849, type: 3}
+  - {fileID: 4390933032359662596, guid: 671ef22cdb6c202469524cf523854f06, type: 3}
+  - {fileID: 8417931790457101650, guid: 9baa69142d32a0c4a8c269e3073e02e8, type: 3}
 --- !u!114 &1528645767
 MonoBehaviour:
   m_ObjectHideFlags: 0

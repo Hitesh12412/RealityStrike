@@ -1,5 +1,14 @@
 # Implementation status
 
+## M1 update | Blaster loadout
+
+Branch milestone/m1-loadout, version 0.1.1 (3). The player reported completing a round in 0.1.0. This update stays in solo training. The network conditions of that round were not confirmed.
+
+- LoadoutPanel shows the three animated prefabs before camera startup. Test Fire plays the selected sound unless muted. Equip and mid-round swaps persist the choice locally. The HUD button above Reload cycles the models. A swap preserves score, health, energy and any active cooldown. Reload must finish first.
+- Striker L and Comet M are original arcade designs inspired by the user's SCAR-L and AKM references. ArcadeShells and ShellMesh bake the 3D meshes. BlasterView animates local kick, recovery and flash. ArcadeSound generates the shot and recharge sounds entirely on-device.
+- Unity 6000.7.0f1 created the assets via M1.ps1 Prepare. M1.ps1 EditMode passed 13 tests including the three shot and three reload clips, prefab references and cooldown rules. M1.ps1 PlayMode -Preview passed 3 tests including the live preview, equip, recoil, camera isolation, swap, reload lockout and hold-to-fire. The Editor previews use a synthetic background. See README for the exact PowerShell commands.
+- M1.ps1 Build exited 0 with no C# errors. Unity again reported four persistent allocations at Editor shutdown. The Android SDK verified the APK v2 signature. M1.ps1 Install updated the connected Redmi over USB. The local APK is Builds/Android/RealityStrike-M1-loadout.apk (60,148,253 bytes), SHA-256 451BF6EDFC45EF7E0158D9F25E0EC459160C331E7E74B121E750C80D1B99B8A5.
+
 ## M1 | Solo training
 
 Branch milestone/m1, Android development version 0.1.0 (2). M0 remains available on milestone/m0. No room or network play is implemented.

@@ -11,6 +11,29 @@ namespace RealityStrike.Tests
     public class SetupTests
     {
         [Test]
+        public void LoadoutProducesDistinctAudibleShotsAndReloads()
+        {
+            foreach (bool reload in new[]{false,true})
+            {
+                var waveforms = new System.Collections.Generic.HashSet<float>();
+                for (int style=0;style<3;style++)
+                {
+                    var clip = reload ? Effects.ArcadeSound.Reload(style) : Effects.ArcadeSound.Shot(style);
+                    try
+                    {
+                        var data = new float[clip.samples];
+                        Assert.True(clip.GetData(data,0));
+                        Assert.Less(data.Max(Mathf.Abs),1f);
+                        float power = data.Average(x=>x*x);
+                        Assert.Greater(power,.001f);
+                        Assert.True(waveforms.Add(power));
+                    }
+                    finally { Object.DestroyImmediate(clip); }
+                }
+            }
+        }
+
+        [Test]
         public void LaunchScenesAreIncluded()
         {
             var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).ToArray();
@@ -20,7 +43,7 @@ namespace RealityStrike.Tests
             foreach (var scene in scenes)
                 Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<SceneAsset>(scene.path));
             Assert.AreEqual("Assets/_Game/Scenes/ARGameplay.unity", scenes[4].path);
-            foreach (var id in new[] { "Sunbeam", "Orbit" })
+            foreach (var id in new[] { "Sunbeam", "Orbit", "StrikerL", "CometM" })
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/" + id + ".prefab");
                 Assert.IsNotNull(prefab);

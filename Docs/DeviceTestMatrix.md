@@ -1,5 +1,9 @@
 # Physical device checks
 
+## M1 loadout | Redmi A5, Android 15, 16 December 2026
+
+Version 0.1.1 (3) upgraded the existing app over USB. The Loadout panel displayed Comet M in landscape. Logcat confirmed Test Fire events for Comet M, Sunbeam and Striker L, then Comet M equipped and started Camera Training. Hits added 10 points each and spent energy. The menu capture is Builds/Android/M1-LoadoutMenu.png. Audio samples were checked in Unity. Phone speaker loudness and sound quality were not independently measured.
+
 ## M1 | Redmi A5, Android 15, 16 December 2026
 
 | Check | Result |

@@ -236,6 +236,8 @@ MonoBehaviour:
   shell: {fileID: 1433886755435633946}
   wheel: {fileID: 7360018751082928272}
   flash: {fileID: 6062899058144465655}
+  style: 0
+  interval: 0.2
 --- !u!1 &5841766119473491036
 GameObject:
   m_ObjectHideFlags: 0

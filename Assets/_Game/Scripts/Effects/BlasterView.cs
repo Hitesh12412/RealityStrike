@@ -12,6 +12,13 @@ namespace RealityStrike.Effects
         [SerializeField] Transform shell = null;
         [SerializeField] Transform wheel = null;
         [SerializeField] Transform flash = null;
+        [SerializeField] int style;
+        [SerializeField] float interval = .2f;
+        public int Style => style;
+        public float Interval => interval;
+        public string Title => style == 1 ? "STRIKER L" : style == 2 ? "COMET M" : "SUNBEAM";
+        public string Description => style == 1 ? "SCAR-L inspired   /   Quick pulse, light kick" :
+            style == 2 ? "AKM inspired   /   Deep boom, heavy kick" : "Original   /   Laser chirp, smooth kick";
         Camera view;
         AudioSource speaker;
         AudioClip pulse;
@@ -21,6 +28,8 @@ namespace RealityStrike.Effects
         float spin;
         float equipAge;
         bool muted;
+        bool showcase;
+        float sway;
 
         // Progress comes from the round, so animation can never grant ammunition.
         public float ReloadProgress { get; set; } = -1f;
@@ -37,9 +46,9 @@ namespace RealityStrike.Effects
         void Awake()
         {
             speaker = GetComponent<AudioSource>();
-            pulse = Sweep("Pulse", .17f, 820f, 179f);
+            pulse = ArcadeSound.Shot(style);
             chime = Sweep("Score", .20f, 955f, 1370f);
-            charge = Sweep("Charge", .68f, 166f, 662f);
+            charge = ArcadeSound.Reload(style);
         }
 
         void OnDestroy()
@@ -51,6 +60,7 @@ namespace RealityStrike.Effects
 
         public void Attach(Camera camera)
         {
+            showcase = false;
             view = camera;
             transform.SetParent(view.transform, false);
             transform.localRotation = Quaternion.identity;
@@ -58,34 +68,58 @@ namespace RealityStrike.Effects
             PositionModel();
         }
 
+        public void Showcase()
+        {
+            showcase = true;
+            equipAge = 1;
+        }
+
+        public void Equip()
+        {
+            equipAge = 0;
+            shotAge = 1;
+            ReloadProgress = -1;
+            flash.gameObject.SetActive(false);
+        }
+
         public void Shot(bool hit)
         {
             shotAge = 0f;
+            sway = sway > 0 ? -1f : 1f;
             if (Muted || !speaker || !speaker.isActiveAndEnabled) return;
-            speaker.PlayOneShot(pulse, .38f);
-            if (hit) speaker.PlayOneShot(chime, .26f);
+            speaker.pitch = 1f + .025f * sway;
+            speaker.PlayOneShot(pulse, .82f);
+            if (hit) speaker.PlayOneShot(chime, .15f);
         }
 
         public void Reload()
         {
             if (!Muted && speaker && speaker.isActiveAndEnabled)
-                speaker.PlayOneShot(charge, .25f);
+                speaker.PlayOneShot(charge, .58f);
         }
 
         void LateUpdate()
         {
-            if (!view) return;
-            PositionModel();
+            if (showcase)
+            {
+                transform.localRotation = Quaternion.Euler(0,-65f+Mathf.Sin(Time.time*.8f)*10,0);
+                transform.localPosition = -(transform.localRotation * Vector3.forward) * (style == 0 ? .21f : .285f)
+                    + Vector3.up * (style == 2 ? .055f : style == 1 ? .029f : 0);
+            }
+            else if (view) PositionModel();
+            else return;
 
-            float kick = Mathf.Clamp01(1f - shotAge / .20f);
-            kick *= kick;
+            float recovery = style == 1 ? .16f : style == 2 ? .32f : .22f;
+            float t = Mathf.Clamp01(shotAge / recovery);
+            float kick = (1f-t)*(1f-t)*Mathf.Cos(4.7f*t);
+            float impact = kick * (style == 1 ? .72f : style == 2 ? 1.45f : 1);
             float equip = 1f - Mathf.SmoothStep(0f, 1f, equipAge / .32f);
             float reload = Mathf.Sin(Mathf.PI * Mathf.Clamp01(ReloadProgress));
             float idle = .003f * Mathf.Sin(Time.time * 2.8f);
             // All movement stays under this object, independent of the tracked pose.
-            shell.localPosition = new Vector3(-.026f * reload, idle - .33f * equip - .055f * reload, -.033f * kick);
-            shell.localRotation = Quaternion.Euler(-7f - 7f * kick - 9f * reload + 23f * equip,
-                -16f - 11f * reload, -8f - 46f * reload);
+            shell.localPosition = new Vector3(-.026f * reload, idle - .33f * equip - .055f * reload + .017f*impact, -.056f * impact);
+            shell.localRotation = Quaternion.Euler((showcase ? 1 : -7) - 11f * impact - 9f * reload + 23f * equip,
+                (showcase ? 0 : -16) - 11f * reload + sway*impact*2, (showcase ? 0 : -8) - 46f * reload + sway*impact*4);
             spin = Mathf.Repeat(spin + Time.deltaTime * (12f + 560f * reload + 475f * kick), 360f);
             wheel.localRotation = Quaternion.Euler(0, 0, spin);
             bool glowing = shotAge < .115f;
@@ -104,7 +138,7 @@ namespace RealityStrike.Effects
             // Model units are fractions of screen height. Use the real projection even on
             // calibrated cameras with an off-center principal point or changing field of view.
             float distance = Mathf.Max(.35f, 1.45f * view.nearClipPlane);
-            var point = view.ViewportToWorldPoint(new Vector3(.672f, .093f, distance));
+            var point = view.ViewportToWorldPoint(new Vector3(.672f, style == 0 ? .093f : .114f, distance));
             transform.localPosition = view.transform.InverseTransformPoint(point);
             float height = 2f * distance / Mathf.Max(.1f, Mathf.Abs(view.projectionMatrix.m11));
             transform.localScale = Vector3.one * height;
@@ -128,15 +162,22 @@ namespace RealityStrike.Effects
         }
 
 #if UNITY_EDITOR
-        public static BlasterView CreatePrefab(string assetPath)
+        public static BlasterView CreatePrefab(string assetPath, int model = 0)
         {
-            var root = new GameObject("Sunbeam");
+            var root = new GameObject(model == 0 ? "Sunbeam" : model == 1 ? "StrikerL" : "CometM");
             try
             {
                 var view = root.AddComponent<BlasterView>();
                 var audio = root.GetComponent<AudioSource>();
                 audio.playOnAwake = false;
                 audio.spatialBlend = 0f;
+                view.style = model;
+                view.interval = model == 1 ? .14f : model == 2 ? .26f : .20f;
+                if (model != 0)
+                {
+                    ArcadeShells.Build(model,root.transform,out view.shell,out view.wheel,out view.flash);
+                    return PrefabUtility.SaveAsPrefabAsset(root, assetPath).GetComponent<BlasterView>();
+                }
                 view.shell = BuildShell(root.transform);
 
                 var fins = new ShellMesh();
