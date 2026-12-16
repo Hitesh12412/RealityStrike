@@ -1,5 +1,15 @@
 # Physical device checks
 
+## M2 direct rooms | 16 December 2026
+
+| Test | Result |
+|---|---|
+| Redmi A5, Android 15, upgrade and launch | Passed for 0.1.2 and 0.2.0. Camera training on 0.1.2 logged hits, model changes and reloads. |
+| Redmi A5 host and Unity Editor client | Passed on private Wi-Fi and wired LAN. Both names and ready states were visible, countdown ran, both peers reached Running and Finished, and the phone freed the slot after the client exited. Logs/Phone.xml records the Editor result. |
+| Address entry on Redmi | Passed with individual input events. A fast automated text injection dropped one digit. Unity warned about the Game Activity keyboard. Check the displayed address before joining. |
+| Editor loopback | Passed wrong PIN rejection, join, ready, countdown, running, abort on client leave, reconnect and host shutdown. |
+| Two real phones, no internet | Pending. Only one authorized phone was present. The LAN run had mobile data enabled. Android client, hotspot and iOS remain unverified. |
+
 ## M1 loadout | Redmi A5, Android 15, 16 December 2026
 
 Version 0.1.1 (3) upgraded the existing app over USB. The Loadout panel displayed Comet M in landscape. Logcat confirmed Test Fire events for Comet M, Sunbeam and Striker L, then Comet M equipped and started Camera Training. Hits added 10 points each and spent energy. The menu capture is Builds/Android/M1-LoadoutMenu.png. Audio samples were checked in Unity. Phone speaker loudness and sound quality were not independently measured.

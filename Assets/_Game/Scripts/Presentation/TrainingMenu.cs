@@ -68,6 +68,7 @@ namespace RealityStrike.Presentation
             sound.text = Muted ? "SOUND OFF" : "SOUND ON";
             if (!Object.FindAnyObjectByType<AudioListener>())
                 Camera.main.gameObject.AddComponent<AudioListener>();
+            ui.Button(safe,"WI-FI ROOMS",TR,-173,-145,287,72,Cyan,Ink,()=>SceneManager.LoadScene("NetworkSandbox"));
             Fill(safe,"Loadout panel").gameObject.AddComponent<LoadoutPanel>().Build(ui,safe,loadout);
             help = Fill(safe, "Instructions").gameObject;
             ui.Button(safe, "HOW TO PLAY", BR,-151,68,236,64,Plate,IceText,()=>help.SetActive(true),22);

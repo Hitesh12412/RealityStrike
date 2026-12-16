@@ -1,10 +1,11 @@
 {
     "name":  "RealityStrike.Networking",
     "noEngineReferences":  false,
-    "references":  [
+    "references": ["RealityStrike.Domain","Unity.Netcode.Runtime","Unity.Collections","Unity.Networking.Transport",
                        "RealityStrike.Application"
                    ],
     "includePlatforms":  [
 
                          ]
 }
+

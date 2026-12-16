@@ -15,6 +15,21 @@ namespace RealityStrike.Tests
 {
     public class LaunchTests
     {
+        [UnityTest]
+        public IEnumerator RoomsMenu()
+        {
+            SceneManager.LoadScene("MainMenu");
+            yield return WaitForScene("MainMenu");
+            Click("WI-FI ROOMS");
+            yield return WaitForScene("NetworkSandbox");
+            Assert.AreEqual(4,Object.FindObjectsByType<InputField>(FindObjectsInactive.Exclude).Length);
+            yield return Preview("WiFi");
+            Click("JOIN ROOM");
+            yield return null;
+            Click("BACK");
+            yield return WaitForScene("MainMenu");
+        }
+
         static IEnumerator WaitForScene(string name)
         {
             var deadline = Time.realtimeSinceStartup + 20;

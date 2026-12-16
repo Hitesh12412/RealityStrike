@@ -41,6 +41,19 @@ namespace RealityStrike.Editor
             AssetDatabase.SaveAssets();
         }
 
+        static void PrepareSandbox()
+        {
+            const string path=Root+"Scenes/NetworkSandbox.unity";
+            EditorSceneManager.OpenScene(path);
+            if (Object.FindAnyObjectByType<RoomScreen>()) return;
+            if (!Camera.main) CreateCamera();
+            var canvas=Overlay(out var safe);
+            canvas.gameObject.AddComponent<RoomScreen>().Configure(
+                Asset<Font>(Art+"Fonts/barlow/Barlow-SemiBold.ttf"),
+                Asset<Font>(Art+"Fonts/tomorrow/Tomorrow-BlackItalic.ttf"),safe);
+            Save(path);
+        }
+
         static void PrepareTraining()
         {
             if (ModelsPaths.Any(path => !File.Exists(path)) || !File.Exists(Marker)) Models();

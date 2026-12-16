@@ -1,7 +1,7 @@
 {
     "name":  "RealityStrike.Presentation",
     "noEngineReferences":  false,
-    "references":  [
+    "references": ["RealityStrike.Networking",
                        "RealityStrike.Application",
                        "UnityEngine.UI",
                        "RealityStrike.Domain",
@@ -14,3 +14,4 @@
 
                          ]
 }
+

@@ -1,5 +1,14 @@
 # Implementation status
 
+## M2 direct LAN rooms | 0.2.0 (5)
+
+Branch milestone/m2-lan. The two-phone offline gate is open. The Redmi A5 hosted a complete 30-second room test with a Unity Editor client over the LAN. Only one physical phone was connected and mobile data was enabled. See DeviceTestMatrix.md.
+
+- NetworkSandbox is reached from Wi-Fi Rooms. RoomRules handles admission, readiness and host-controlled lobby, countdown, running, finished and aborted states. LanRoomService uses NGO 3.3.0 and Unity Transport 6.7.0. It sends reliable roster and phase updates and uses network time for the timer. Only the sender's own readiness can be requested. No AR, score replication or discovery in this scene.
+- The manual address, port and generated six-digit PIN identify a private session. The session identifier and epoch scope ready messages. PINs are not encryption. Use a trusted private network. Backgrounding exits the room. The default limit is four including the host.
+- Unity 6000.7.0f1 passed 21 Edit Mode and 5 Play Mode tests including a real loopback pair. A separate live Editor client test passed against the phone. The conditional DeviceRoomTests test skips when RS_TEST_ADDRESS is absent. The Android build succeeded with the existing four persistent allocations warning at Editor shutdown.
+- Builds/Android/RealityStrike-M2-LAN.apk is a v2-signed development build for ARM64, minimum API 26, target 36. SHA-256 2E6951E81DF69583F831A8795A3779C2AE23460156A9B44405F647B628B3CD55. Run M2.ps1 for this branch. Use milestone/m1-loadout to reproduce version 0.1.2.
+
 ## M1 visual update | 0.1.2 (4)
 
 The three solo loadout slots now use original 3D meshes in graphite, desert sand and walnut with steel. The loadout and first-person views share the same prefabs. The display has its own framing and reduced preview motion. Gameplay recoil, sound, scoring and saved slot IDs are unchanged.
