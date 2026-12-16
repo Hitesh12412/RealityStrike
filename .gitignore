@@ -15,3 +15,6 @@
 *.apk
 *.aab
 .env*
+/.utmp/
+/Assets/netcode-build-assets-temp/
+/Assets/netcode-build-assets-temp.meta

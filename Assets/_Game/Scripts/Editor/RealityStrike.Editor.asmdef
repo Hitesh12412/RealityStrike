@@ -1,0 +1,13 @@
+{
+    "name":  "RealityStrike.Editor",
+    "noEngineReferences":  false,
+    "references":  [
+                       "RealityStrike.Application",
+                       "RealityStrike.Presentation",
+                       "Unity.XR.ARCore.Editor", "Unity.XR.Management",
+                       "Unity.XR.Management.Editor"
+                   ],
+    "includePlatforms":  [
+                             "Editor"
+                         ]
+}

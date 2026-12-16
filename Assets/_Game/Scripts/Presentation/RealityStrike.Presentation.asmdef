@@ -1,0 +1,11 @@
+{
+    "name":  "RealityStrike.Presentation",
+    "noEngineReferences":  false,
+    "references":  [
+                       "RealityStrike.Application",
+                       "UnityEngine.UI"
+                   ],
+    "includePlatforms":  [
+
+                         ]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "RealityStrike.EditMode",
+  "references": ["RealityStrike.Application", "RealityStrike.Presentation", "Unity.XR.Management", "Unity.XR.Management.Editor"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

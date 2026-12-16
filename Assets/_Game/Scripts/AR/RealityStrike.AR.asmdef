@@ -1,0 +1,10 @@
+{
+    "name":  "RealityStrike.AR",
+    "noEngineReferences":  false,
+    "references":  [
+                       "RealityStrike.Application"
+                   ],
+    "includePlatforms":  [
+
+                         ]
+}
