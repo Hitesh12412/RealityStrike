@@ -209,7 +209,7 @@ Transform:
   m_GameObject: {fileID: 3002034343544783871}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0.618}
+  m_LocalPosition: {x: 0, y: 0, z: 0.73}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -416,7 +416,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: RealityStrike.Effects::RealityStrike.Effects.BlasterView
   shell: {fileID: 7751006268098363872}
-  wheel: {fileID: 1965600963719668846}
   flash: {fileID: 5728791012308422056}
   style: 1
   interval: 0.14

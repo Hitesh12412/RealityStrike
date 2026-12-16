@@ -32,8 +32,8 @@ namespace RealityStrike.Editor
 
         static void PrepareAssets()
         {
-            PlayerSettings.bundleVersion = "0.1.1";
-            PlayerSettings.Android.bundleVersionCode = 3;
+            PlayerSettings.bundleVersion = "0.1.2";
+            PlayerSettings.Android.bundleVersionCode = 4;
             PrepareTraining();
             EditorBuildSettings.scenes = Names.Select(n =>
                 new EditorBuildSettingsScene(Root + "Scenes/" + n + ".unity", true)).ToArray();

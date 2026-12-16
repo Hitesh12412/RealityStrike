@@ -1,5 +1,13 @@
 # Implementation status
 
+## M1 visual update | 0.1.2 (4)
+
+The three solo loadout slots now use original 3D meshes in graphite, desert sand and walnut with steel. The loadout and first-person views share the same prefabs. The display has its own framing and reduced preview motion. Gameplay recoil, sound, scoring and saved slot IDs are unchanged.
+
+To regenerate the mesh assets after editing ArcadeShells, choose **Reality Strike > Rebuild training models** in Unity. Run M1.ps1 PlayMode -Preview with Unity closed to check the rendered loadout and synthetic gameplay frames in Logs.
+
+Unity passed 13 Edit Mode tests and 3 Play Mode tests. The Android build succeeded with the recurring four persistent allocations warning at Editor shutdown. APK v2 signature verified. The 60,061,873-byte ARM64 APK at Builds/Android/RealityStrike-M1-loadout.apk has SHA-256 D102CEDCB6CA3AEEC0EC76102DD2CB162FFA4A875509864F346394AC5C3FFB62.
+
 ## M1 update | Blaster loadout
 
 Branch milestone/m1-loadout, version 0.1.1 (3). The player reported completing a round in 0.1.0. This update stays in solo training. The network conditions of that round were not confirmed.

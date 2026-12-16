@@ -162,6 +162,40 @@ namespace RealityStrike.Effects
             }
         }
 
+        // Loft a solid prop silhouette through chamfered cross sections.
+        internal void Loft(Color32 color, params (float z,float top,float bottom,float radius)[] sections)
+        {
+            Vector3[] last = null;
+            void Face(params Vector3[] points)
+            {
+                int start = vertices.Count;
+                var n = Vector3.Cross(points[1]-points[0],points[2]-points[0]).normalized;
+                foreach (var p in points)
+                {
+                    vertices.Add(p);
+                    normals.Add(n);
+                    colors.Add(color);
+                }
+                for (int i=2;i<points.Length;i++) Triangle(start,start+i-1,start+i);
+            }
+            foreach (var (z,t,b,r) in sections)
+            {
+                float d = Mathf.Min(r*.34f,(t-b)*.19f);
+                Vector3[] ring = {
+                    new(r,t-d,z),new(r-d,t,z),new(-r+d,t,z),new(-r,t-d,z),
+                    new(-r,b+d,z),new(-r+d,b,z),new(r-d,b,z),new(r,b+d,z)
+                };
+                if (last == null) Face(System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Reverse(ring)));
+                else for (int i=0;i<8;i++)
+                {
+                    int j=(i+1)%8;
+                    Face(last[i],last[j],ring[j],ring[i]);
+                }
+                last=ring;
+            }
+            Face(last);
+        }
+
         internal Transform Bake(Transform parent, string name)
         {
             if (!AssetDatabase.IsValidFolder("Assets/_Game/Art"))

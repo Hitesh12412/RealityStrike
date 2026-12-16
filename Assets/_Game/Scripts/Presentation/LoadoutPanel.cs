@@ -55,13 +55,13 @@ namespace RealityStrike.Presentation
             turntable = rig;
             preview = new GameObject("Loadout Camera",typeof(Camera)).GetComponent<Camera>();
             preview.transform.SetParent(rig,false);
-            preview.transform.localPosition = new Vector3(0,.4f,-2);
+            preview.transform.localPosition = new Vector3(0,.26f,-2);
             preview.transform.LookAt(rig);
             preview.targetTexture = texture;
             preview.clearFlags = CameraClearFlags.SolidColor;
-            preview.backgroundColor = new Color32(13,36,52,255);
+            preview.backgroundColor = new Color32(27,30,34,255);
             preview.orthographic = true;
-            preview.orthographicSize = .246f;
+            preview.orthographicSize = .294f;
             preview.nearClipPlane = .1f;
             preview.farClipPlane = 4;
             preview.allowHDR = false;
@@ -84,7 +84,7 @@ namespace RealityStrike.Presentation
         {
             if (sample) { sample.gameObject.SetActive(false); Destroy(sample.gameObject); }
             current=index;
-            preview.orthographicSize = index == 2 ? .289f : index == 1 ? .269f : .235f;
+            preview.orthographicSize = .294f;
             sample=Instantiate(models[index],turntable,false);
             sample.Showcase();
             sample.Muted=TrainingMenu.Muted;

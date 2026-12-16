@@ -8,9 +8,9 @@ Open **Loadout** on the menu. Select a model, tap **Test Fire** for its sound an
 
 | Model | Style | Feedback |
 |---|---|---|
-| Striker L (default) | SCAR-L inspired | Fast, bright pulse and light kick |
-| Comet M | AKM inspired | Deep, slower boom and strong kick |
-| Sunbeam | Original energy blaster | Smooth laser chirp and medium kick |
+| Striker L (default) | Sand and charcoal, SCAR-L inspired | Fast, bright pulse and light kick |
+| Comet M | Walnut and steel, AKM inspired | Deep, slower boom and strong kick |
+| Sunbeam | Matte graphite | Smooth laser chirp and medium kick |
 
 During training, tap the name above **Reload** to cycle models, or press Q in the Editor. Switching preserves the energy pool, score and timer. Wait for an active reload to finish. Hold **Fire** to repeat at the center ring or tap an individual drone. Recoil moves only the model.
 
