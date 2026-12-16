@@ -1,9 +1,22 @@
-# Reality Strike | Drone Rush multiplayer
+# Reality Strike
 
-## Play a Wi-Fi match
+## Camera Duel and Arena
 
-1. Install the same 0.4.1 build on both Android phones. Connect them to the same private Wi-Fi with peer communication enabled. To verify offline play, use a router with no internet uplink and turn off mobile data on both phones. Keep the game open on both.
-2. On the first phone choose **Wi-Fi Rooms**. Set a player name, leave UDP port 7777 or enter an unused port from 1024 to 65535, tap the player limit to cycle 2–4, then choose **Create Room**. The limit includes you.
+Install a fresh build on each phone. The RS-6.0 room protocol rejects clients with the old stationary target logic. Use a private play area with only consenting players in view. Join the same Wi-Fi room, choose **Duel** for two players or **Arena** for three or four, and ready up. Allow the rear camera and local network access.
+
+- In **Duel**, frame the other player's shoulders and torso. Both phones automatically signal readiness on the first good pose. If the camera sees multiple people, hits stop until just one is visible. A single bystander could be mistaken for the other player.
+- In **Arena**, wear distinct shirt colours. Centre each named player with shoulders and hips visible and tap **Confirm**. Each phone uses a local shirt colour sample and recent position to associate live poses with names. **Pair Again** restarts pairing for the room. Similar colours, changing light and overlap can confuse this estimate.
+- A missing detection, uncertain match or observation older than 180 ms disables that hit area. Tags use visible joint estimates and their connecting segments. Partial cover can still lead to pose errors. The host validates the target seat, zone, timing and ammunition, trusting the shooting phone for the local observation.
+- iOS uses Vision. Android uses the bundled MoveNet MultiPose model and LiteRT. Camera images, joint coordinates and colour samples stay in memory on the phone. Duel mode uses the camera preview without AR plane setup or GPS. Solo AR training continues to use AR Foundation.
+
+### Device check
+
+With two phones, confirm that a stationary tag changes the named opponent's health. Step sideways while keeping the first phone still. Fire at the original location, the new location, then an empty view. Only the second shot should score. Repeat in both landscape orientations, while aiming, and after pausing. In Arena, have two players cross and leave the frame in different orders. Check that only the correct name loses health and ambiguous observations do not score.
+
+## Drone Rush over Wi-Fi
+
+1. Install the same build on both phones. Connect them to the same private Wi-Fi with peer communication enabled. To verify offline play, use a router with no internet uplink and turn off mobile data on both phones. Keep the game open on both.
+2. On the first phone choose **Wi-Fi Rooms**. Set a player name, leave UDP port 7777 or enter an unused port from 1024 to 65535, tap the mode selector until it shows Drones with the desired player limit, then choose **Create Room**. The limit includes you.
 3. On the second phone choose **Wi-Fi Rooms**, use a different name and the same port. Enter the host's IPv4 address without the port and the six-digit PIN from the host screen. Tap **Join Room**. The PIN controls admission on a trusted network. Traffic is unencrypted.
 4. When Android asks, allow the camera while using the app to see your own rear camera feed. If camera access is unavailable, the game can still display drones against a plain background. Stay still in a clear space. The game shares virtual drone state and scores, never camera frames.
 5. Tap **Ready** on both phones, then **Start** on the host. The gameplay screen opens during a three-second countdown. Each player sees the same virtual drone in screen space. Tap it directly, or use **Fire** when it crosses the center. Tap the model name to switch. Reload takes 1.5 seconds.
@@ -14,7 +27,7 @@ If the connection times out, check the host IP, port, router client isolation, V
 
 ## Solo training
 
-Open RealityStrike in landscape. **Camera Training** works on the Redmi A5 without ARCore. **AR Training** places targets above a detected surface on supported phones. Both modes use the rear camera. Only rendered drones can score. The app does not identify people, record images or transmit video.
+Open RealityStrike in landscape. **Camera Training** works on the Redmi A5 without ARCore. **AR Training** places targets above a detected surface on supported phones. Both modes use the rear camera. Only rendered drones can score. Solo modes do not use body tracking. The game does not record or transmit camera images.
 
 ## Pick a blaster
 

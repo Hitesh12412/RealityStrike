@@ -1,314 +1,376 @@
-#if UNITY_EDITOR
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace RealityStrike.Effects
 {
-    public enum HandStance
-    {
-        PistolDualGrip,
-        RifleGrip
-    }
+#if UNITY_EDITOR
+    public enum HandStance { PistolDualGrip, RifleGrip }
+#endif
 
-    // Standalone procedural anatomical tactical hand & forearm rig builder.
-    // Generates smooth high-segment articulated matte-leather gloves with stitched wrist cuffs,
-    // hard-shell glossy carbon/metallic knuckle shields, separate trigger finger pivot, thumb pivot,
-    // and tactical forearm sleeves matching both reference videos.
+    // The same pieces fit newly generated prefabs and the older three-mesh hand rig.
     static class TacticalHandBuilder
     {
-        // Finish alpha codes matched to StudioShell.shader:
-        //   74  = brushed satin gunmetal / glossy metallic knuckle dome
-        //   168 = smooth matte tactical leather glove / sleeve
-        //   210 = bronze/copper buckle accent
-        static readonly Color32 LeatherDeep = new(24, 25, 29, 168);
-        static readonly Color32 LeatherBody = new(36, 38, 44, 168);
-        static readonly Color32 LeatherPad = new(50, 53, 60, 168);
-        static readonly Color32 SeamTrim = new(16, 17, 20, 168);
-        static readonly Color32 SleeveDark = new(28, 32, 39, 168);
-        static readonly Color32 SleeveFabric = new(44, 52, 66, 168);
-        static readonly Color32 KnuckleMetal = new(126, 134, 146, 74); // Glossy curved metallic dome (Video 2!)
-        static readonly Color32 KnuckleCarbon = new(48, 52, 60, 74);
-        static readonly Color32 BuckleSteel = new(158, 164, 174, 74);
-        static readonly Color32 WatchFace = new(14, 18, 22, 0);
-        static readonly Color32 WatchTick = new(96, 240, 210, 255);
-
+#if UNITY_EDITOR
         public static TacticalHandRig Build(HandStance stance, string prefix, Transform weaponShell)
         {
-            var rigRoot = new GameObject(prefix + "HandRig");
-            rigRoot.transform.SetParent(weaponShell, false);
-            var rig = rigRoot.AddComponent<TacticalHandRig>();
+            Transform Pivot(string label, Transform parent)
+            {
+                var pivot = new GameObject(prefix + label).transform;
+                pivot.SetParent(parent, false);
+                return pivot;
+            }
 
-            if (stance == HandStance.PistolDualGrip)
-                BuildPistolDualHands(prefix, rigRoot.transform, rig);
-            else
-                BuildRifleHands(prefix, rigRoot.transform, rig);
-
+            var root = Pivot("HandRig", weaponShell);
+            var rig = root.gameObject.AddComponent<TacticalHandRig>();
+            var right = Pivot("RightHandPivot", root);
+            var left = Pivot("LeftHandPivot", root);
+            var index = Pivot("TriggerFingerPivot", right);
+            rig.Configure(right, left, index, stance == HandStance.PistolDualGrip);
             return rig;
         }
+#endif
 
-        static void BuildPistolDualHands(string prefix, Transform parent, TacticalHandRig rig)
+        public static T Part<T>(Transform parent, string name, Material material, Mesh mesh) where T : Renderer
         {
-            // ===== RIGHT PRIMARY SHOOTING HAND =====
-            var rPivot = new GameObject(prefix + "RightHandPivot").transform;
-            rPivot.SetParent(parent, false);
-            var rBody = new ShellMesh();
-
-            // Curved tactical forearm sleeve entering cleanly from lower-right
-            rBody.TubeElliptic(SleeveDark, new[]
+            var part = new GameObject(name) { layer = parent.gameObject.layer };
+            part.transform.SetParent(parent, false);
+            if (typeof(T) == typeof(MeshRenderer))
+                part.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = part.AddComponent<T>();
+            if (renderer is SkinnedMeshRenderer skin)
             {
-                new Vector3(.155f, -.45f, -.42f),
-                new Vector3(.112f, -.335f, -.29f),
-                new Vector3(.082f, -.248f, -.198f),
-                new Vector3(.068f, -.215f, -.165f)
-            }, new[]
-            {
-                new Vector2(.072f, .062f),
-                new Vector2(.064f, .055f),
-                new Vector2(.055f, .048f),
-                new Vector2(.051f, .044f)
-            }, Vector3.right, 16);
-
-            // Folded velcro cuff strap + steel adjustment buckle
-            rBody.TubeElliptic(SeamTrim, new[]
-            {
-                new Vector3(.076f, -.235f, -.186f),
-                new Vector3(.062f, -.200f, -.154f)
-            }, new[] { new Vector2(.056f, .049f), new Vector2(.053f, .046f) }, Vector3.right, 16);
-            rBody.Panel(BuckleSteel, new Vector3(.092f, -.215f, -.162f), new Vector3(.012f, .022f, .028f), .003f, new Vector3(24f, 18f, -14f));
-
-            // Anatomical leather palm + padded heel wrapping right/back of pistol grip
-            rBody.TubeElliptic(LeatherBody, new[]
-            {
-                new Vector3(.058f, -.192f, -.148f),
-                new Vector3(.048f, -.134f, -.104f),
-                new Vector3(.044f, -.074f, -.060f),
-                new Vector3(.036f, -.026f, -.030f)
-            }, new[]
-            {
-                new Vector2(.048f, .046f),
-                new Vector2(.045f, .048f),
-                new Vector2(.041f, .046f),
-                new Vector2(.031f, .034f)
-            }, Vector3.right, 16);
-
-            // Raised back-of-hand hard-shell knuckle armor + stitched leather ridge
-            rBody.TubeElliptic(LeatherPad, new[]
-            {
-                new Vector3(.062f, -.110f, -.068f),
-                new Vector3(.064f, -.076f, -.044f),
-                new Vector3(.058f, -.046f, -.022f)
-            }, new[] { new Vector2(.022f, .030f), new Vector2(.026f, .034f), new Vector2(.020f, .026f) }, Vector3.right, 14);
-            // Smooth curved glossy metallic knuckle guard (catches bright golden flash!)
-            rBody.Panel(KnuckleCarbon, new Vector3(.074f, -.068f, -.034f), new Vector3(.016f, .028f, .072f), .007f, new Vector3(18f, 18f, -14f));
-            rBody.Panel(KnuckleMetal, new Vector3(.079f, -.064f, -.030f), new Vector3(.010f, .016f, .054f), .004f, new Vector3(18f, 18f, -14f));
-
-            // Three sculpted bent fingers (middle, ring, pinky) wrapping tightly around front strap
-            float[] rFy = { -.076f, -.110f, -.144f };
-            float[] rFz = { .006f, -.008f, -.022f };
-            float[] rFr = { .0165f, .0155f, .0140f };
-            for (int i = 0; i < 3; i++)
-            {
-                rBody.Tube(i == 1 ? LeatherBody : LeatherDeep, new[]
-                {
-                    new Vector3(.050f, rFy[i], rFz[i] - .030f),
-                    new Vector3(.048f, rFy[i] - .003f, rFz[i] + .010f),
-                    new Vector3(.036f, rFy[i] - .005f, rFz[i] + .030f),
-                    new Vector3(.004f, rFy[i] - .006f, rFz[i] + .034f),
-                    new Vector3(-.022f, rFy[i] - .006f, rFz[i] + .020f)
-                }, new[] { rFr[i], rFr[i], rFr[i] * .95f, rFr[i] * .90f, rFr[i] * .80f }, 12);
-                // Subtle knuckle pad ridge
-                rBody.Panel(KnuckleCarbon, new Vector3(.048f, rFy[i], rFz[i] + .010f),
-                    new Vector3(.010f, rFr[i] * 1.1f, .016f), .0035f);
+                skin.sharedMesh = mesh;
+                skin.localBounds = mesh.bounds;
             }
-
-            // Right thumb wrapping high onto rear frame / thumb safety
-            rBody.Tube(LeatherPad, new[]
-            {
-                new Vector3(.026f, -.026f, -.092f),
-                new Vector3(.036f, -.004f, -.068f),
-                new Vector3(.039f, .008f, -.036f),
-                new Vector3(.036f, .011f, -.006f)
-            }, new[] { .019f, .0175f, .0155f, .0125f }, 12);
-
-            rBody.Bake(rPivot, prefix + "RHandMesh");
-
-            // Independently animated right INDEX (TRIGGER) finger!
-            var trigPivot = new GameObject(prefix + "TriggerFingerPivot").transform;
-            trigPivot.SetParent(rPivot, false);
-            trigPivot.localPosition = new Vector3(.046f, -.042f, -.018f);
-            var tf = new ShellMesh();
-            tf.Tube(LeatherBody, new[]
-            {
-                new Vector3(0f, 0f, 0f),
-                new Vector3(.004f, .004f, .034f),
-                new Vector3(-.012f, .006f, .068f),
-                new Vector3(-.040f, .008f, .064f)
-            }, new[] { .015f, .0145f, .013f, .0115f }, 12);
-            tf.Bake(trigPivot, prefix + "RTriggerFinger");
-
-            // ===== LEFT SUPPORT GLOVED HAND =====
-            var lPivot = new GameObject(prefix + "LeftHandPivot").transform;
-            lPivot.SetParent(parent, false);
-            var lBody = new ShellMesh();
-
-            // Left tactical forearm sleeve entering from bottom-left-center
-            lBody.TubeElliptic(SleeveFabric, new[]
-            {
-                new Vector3(-.162f, -.45f, -.42f),
-                new Vector3(-.114f, -.330f, -.285f),
-                new Vector3(-.082f, -.238f, -.190f),
-                new Vector3(-.068f, -.206f, -.156f)
-            }, new[]
-            {
-                new Vector2(.072f, .062f),
-                new Vector2(.064f, .055f),
-                new Vector2(.055f, .048f),
-                new Vector2(.051f, .044f)
-            }, Vector3.right, 16);
-
-            // Ribbed velcro wrist cuff + subtle tactical wristwatch bezel
-            lBody.TubeElliptic(SeamTrim, new[]
-            {
-                new Vector3(-.076f, -.226f, -.178f),
-                new Vector3(-.064f, -.194f, -.148f)
-            }, new[] { new Vector2(.056f, .049f), new Vector2(.053f, .046f) }, Vector3.right, 16);
-            lBody.Panel(KnuckleMetal, new Vector3(-.094f, -.202f, -.156f), new Vector3(.018f, .036f, .040f), .005f, new Vector3(22f, -20f, 16f));
-            lBody.Panel(WatchFace, new Vector3(-.100f, -.202f, -.156f), new Vector3(.010f, .028f, .030f), .003f, new Vector3(22f, -20f, 16f));
-            lBody.Panel(WatchTick, new Vector3(-.105f, -.202f, -.156f), new Vector3(.003f, .006f, .016f), .0008f, new Vector3(22f, -20f, 16f));
-
-            // Full sculpted rounded matte leather palm cupping left flank of pistol grip
-            lBody.TubeElliptic(LeatherBody, new[]
-            {
-                new Vector3(-.062f, -.186f, -.142f),
-                new Vector3(-.056f, -.122f, -.088f),
-                new Vector3(-.048f, -.064f, -.038f),
-                new Vector3(-.042f, -.030f, .006f)
-            }, new[]
-            {
-                new Vector2(.048f, .046f),
-                new Vector2(.047f, .052f),
-                new Vector2(.043f, .046f),
-                new Vector2(.031f, .034f)
-            }, Vector3.right, 16);
-
-            // Prominent curved leather knuckle shield + glossy metallic armor cap (reflects muzzle flash!)
-            lBody.TubeElliptic(LeatherPad, new[]
-            {
-                new Vector3(-.064f, -.104f, -.058f),
-                new Vector3(-.068f, -.068f, -.032f),
-                new Vector3(-.060f, -.038f, -.008f)
-            }, new[] { new Vector2(.024f, .034f), new Vector2(.028f, .038f), new Vector2(.020f, .028f) }, Vector3.right, 14);
-            lBody.Panel(KnuckleCarbon, new Vector3(-.078f, -.064f, -.026f), new Vector3(.018f, .034f, .080f), .008f, new Vector3(18f, -16f, 16f));
-            lBody.Panel(KnuckleMetal, new Vector3(-.084f, -.060f, -.022f), new Vector3(.011f, .018f, .060f), .004f, new Vector3(18f, -16f, 16f));
-
-            // Thumbs-forward competition grip thumb riding straight along left dust cover
-            lBody.Tube(LeatherPad, new[]
-            {
-                new Vector3(-.038f, -.022f, -.060f),
-                new Vector3(-.040f, .004f, -.006f),
-                new Vector3(-.038f, .012f, .060f),
-                new Vector3(-.032f, .010f, .122f)
-            }, new[] { .021f, .0185f, .016f, .013f }, 12);
-
-            // Four interlocked support fingers cradling front strap & underside of trigger guard
-            for (int i = 0; i < 4; i++)
-            {
-                float y = -.070f - i * .028f;
-                float z = .034f - i * .014f;
-                lBody.Tube(i % 2 == 0 ? LeatherDeep : LeatherBody, new[]
-                {
-                    new Vector3(-.052f, y, z - .024f),
-                    new Vector3(-.042f, y - .007f, z + .018f),
-                    new Vector3(.004f, y - .009f, z + .034f),
-                    new Vector3(.036f, y - .007f, z + .022f)
-                }, new[] { .0155f, .015f, .0135f, .012f }, 12);
-            }
-
-            lBody.Bake(lPivot, prefix + "LHandMesh");
-            rig.Configure(rPivot, lPivot, trigPivot, true);
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.lightProbeUsage = LightProbeUsage.Off;
+            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            renderer.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;
+            return renderer;
         }
 
-        static void BuildRifleHands(string prefix, Transform parent, TacticalHandRig rig)
+        // Model coordinates below are millimetres. Both hands pivot at the centre
+        // of their grip, so an object can be carried without sliding over the palm.
+        public static readonly Vector3 LeftWrist = new(-.066f, -.054f, -.089f);
+        public static readonly Vector3 RightWrist = new(.054f, -.054f, -.089f);
+        public static readonly Vector3 IndexJoint = new(.046f, .065f, .023f);
+
+        // RGB is the dyed material. Alpha selects a finish in StudioShell.
+        static readonly Color32 Leather = new(45, 46, 47, 168);
+        static readonly Color32 Suede = new(61, 60, 56, 168);
+        static readonly Color32 Palm = new(35, 36, 37, 168);
+        static readonly Color32 Rubber = new(25, 27, 29, 168);
+        static readonly Color32 Guard = new(39, 41, 43, 0);
+        static readonly Color32 Binding = new(19, 20, 21, 168);
+        static readonly Color32 Stitch = new(109, 102, 86, 168);
+        static readonly Color32 Cloth = new(54, 60, 59, 168);
+        static readonly Color32 Tab = new(176, 107, 47, 168);
+
+        // Sweep an oval along a curved centre line. Sharing vertices around each
+        // section gives smooth highlights across bends, even on the finger caps.
+        sealed class Surface
         {
-            // ===== RIGHT PRIMARY RIFLE HAND =====
-            var rPivot = new GameObject(prefix + "RightHandPivot").transform;
-            rPivot.SetParent(parent, false);
-            var rBody = new ShellMesh();
+            readonly List<Vector3> points = new(4096);
+            readonly List<Color32> paint = new(4096);
+            readonly List<int> triangles = new(24000);
 
-            rBody.TubeElliptic(SleeveDark, new[]
-            {
-                new Vector3(.135f, -.34f, -.35f),
-                new Vector3(.092f, -.23f, -.22f),
-                new Vector3(.062f, -.155f, -.118f)
-            }, new[] { new Vector2(.058f, .052f), new Vector2(.050f, .044f), new Vector2(.043f, .038f) }, Vector3.right, 16);
-            rBody.TubeElliptic(SeamTrim, new[]
-            {
-                new Vector3(.066f, -.162f, -.126f),
-                new Vector3(.056f, -.138f, -.100f)
-            }, new[] { new Vector2(.047f, .042f), new Vector2(.044f, .039f) }, Vector3.right, 14);
-            rBody.TubeElliptic(LeatherBody, new[]
-            {
-                new Vector3(.052f, -.136f, -.098f),
-                new Vector3(.042f, -.100f, -.062f),
-                new Vector3(.034f, -.060f, -.030f)
-            }, new[] { new Vector2(.038f, .040f), new Vector2(.036f, .042f), new Vector2(.028f, .032f) }, Vector3.right, 14);
-            rBody.Panel(KnuckleCarbon, new Vector3(.060f, -.092f, -.054f), new Vector3(.016f, .044f, .056f), .007f, new Vector3(16f, 16f, -12f));
-            rBody.Panel(KnuckleMetal, new Vector3(.064f, -.090f, -.052f), new Vector3(.010f, .026f, .042f), .004f, new Vector3(16f, 16f, -12f));
-            rBody.Bake(rPivot, prefix + "RHandMesh");
+            static Color32 Shade(Color32 c, float value) =>
+                new((byte)(c.r * value), (byte)(c.g * value), (byte)(c.b * value), c.a);
 
-            var trigPivot = new GameObject(prefix + "TriggerFingerPivot").transform;
-            trigPivot.SetParent(rPivot, false);
-            trigPivot.localPosition = new Vector3(.036f, -.064f, -.018f);
-            var tf = new ShellMesh();
-            tf.Tube(LeatherBody, new[]
+            void Face(int a, int b, int c)
             {
-                new Vector3(0f, 0f, 0f),
-                new Vector3(-.002f, .004f, .032f),
-                new Vector3(-.028f, .006f, .048f)
-            }, new[] { .013f, .012f, .010f }, 10);
-            tf.Bake(trigPivot, prefix + "RTriggerFinger");
+                triangles.Add(a);
+                triangles.Add(b);
+                triangles.Add(c);
+            }
 
-            // ===== LEFT SUPPORT RIFLE HAND (matches Video 2 reload_1_5s.png glossy knuckle dome!) =====
-            var lPivot = new GameObject(prefix + "LeftHandPivot").transform;
-            lPivot.SetParent(parent, false);
-            var lBody = new ShellMesh();
+            public int Sweep(Color32 color, int sides, Vector3 across,
+                params (Vector3 center, float width, float height, float shade)[] path)
+            {
+                int start = points.Count;
+                Vector3 tangent = Vector3.zero;
+                for (int row = 0; row < path.Length; row++)
+                {
+                    var (p, w, h, shade) = path[row];
+                    Vector3 incoming = row == 0 ? Vector3.zero : (p - path[row - 1].center).normalized;
+                    Vector3 outgoing = row == path.Length - 1 ? Vector3.zero : (path[row + 1].center - p).normalized;
+                    tangent = (incoming + outgoing).normalized;
+                    across = (across - tangent * Vector3.Dot(across, tangent)).normalized;
+                    var second = Vector3.Cross(tangent, across);
+                    int ring = points.Count;
+                    for (int i = 0; i < sides; i++)
+                    {
+                        float angle = i * (2 * Mathf.PI / sides);
+                        var radial = across * (w * Mathf.Cos(angle)) + second * (h * Mathf.Sin(angle));
+                        points.Add(.001f * (p + radial));
+                        paint.Add(Shade(color, shade));
+                        if (row == 0) continue;
+                        int a = ring + i, b = ring + (i + 1) % sides;
+                        Face(a - sides, b - sides, a);
+                        Face(a, b - sides, b);
+                    }
+                }
+                int end = points.Count - sides;
+                for (int i = 1; i < sides - 1; i++)
+                {
+                    Face(start, start + i + 1, start + i);
+                    Face(end, end + i, end + i + 1);
+                }
+                return start;
+            }
 
-            lBody.TubeElliptic(SleeveFabric, new[]
+            // Follow a meridian on the actual curved surface. The contrasting
+            // thread sits on a raised welt, including where the glove bends.
+            public void Seam(int start, int sides, int column, int length)
             {
-                new Vector3(-.215f, -.31f, -.06f),
-                new Vector3(-.142f, -.205f, .078f),
-                new Vector3(-.086f, -.122f, .195f)
-            }, new[] { new Vector2(.054f, .048f), new Vector2(.048f, .043f), new Vector2(.041f, .037f) }, Vector3.right, 16);
-            lBody.TubeElliptic(SeamTrim, new[]
-            {
-                new Vector3(-.090f, -.128f, .188f),
-                new Vector3(-.072f, -.102f, .222f)
-            }, new[] { new Vector2(.045f, .040f), new Vector2(.042f, .038f) }, Vector3.right, 14);
-            lBody.TubeElliptic(LeatherBody, new[]
-            {
-                new Vector3(-.066f, -.092f, .234f),
-                new Vector3(-.040f, -.066f, .270f),
-                new Vector3(-.008f, -.054f, .302f)
-            }, new[] { new Vector2(.038f, .038f), new Vector2(.036f, .036f), new Vector2(.030f, .030f) }, Vector3.right, 16);
-            // Iconic curved glossy metallic knuckle cap visible on the left flank in Video 2 (`reload_1_5s.png`!)
-            lBody.Panel(KnuckleCarbon, new Vector3(-.058f, -.064f, .268f), new Vector3(.022f, .036f, .064f), .008f, new Vector3(14f, 16f, -10f));
-            lBody.TubeElliptic(KnuckleMetal, new[]
-            {
-                new Vector3(-.068f, -.072f, .248f),
-                new Vector3(-.070f, -.058f, .270f),
-                new Vector3(-.064f, -.048f, .290f)
-            }, new[] { new Vector2(.012f, .016f), new Vector2(.015f, .019f), new Vector2(.012f, .015f) }, Vector3.right, 12);
-            // Left thumb wrapped over handguard top rail edge (C-clamp tactical grip!)
-            lBody.Tube(LeatherPad, new[]
-            {
-                new Vector3(-.038f, -.038f, .260f),
-                new Vector3(-.046f, -.004f, .294f),
-                new Vector3(-.042f, .018f, .336f),
-                new Vector3(-.026f, .024f, .362f)
-            }, new[] { .0155f, .0145f, .013f, .0115f }, 12);
+                var edge = new Vector3[length];
+                var thread = new Vector3[length];
+                for (int i = 0; i < length; i++)
+                {
+                    int ring = start + sides * i;
+                    var point = points[ring + column];
+                    var opposite = points[ring + (column + sides / 2) % sides];
+                    var normal = (point - opposite).normalized;
+                    edge[i] = point * 1000 + normal * .4f;
+                    thread[i] = edge[i] + normal * 1.32f;
+                }
+                Cord(Binding, 1.65f, edge);
+                for (int i = 1; i < length; i++)
+                {
+                    var a = thread[i - 1];
+                    var b = thread[i];
+                    int count = Mathf.Max(1, Mathf.RoundToInt(Vector3.Distance(a, b) / 8));
+                    for (int j = 0; j < count; j++)
+                        Cord(Stitch, .76f, Vector3.Lerp(a, b, (j + .12f) / count),
+                            Vector3.Lerp(a, b, (j + .78f) / count));
+                }
+            }
 
-            lBody.Bake(lPivot, prefix + "LHandMesh");
-            rig.Configure(rPivot, lPivot, trigPivot, false);
+            public void Cord(Color32 color, float radius, params Vector3[] path)
+            {
+                var sections = new (Vector3, float, float, float)[path.Length];
+                for (int i = 0; i < path.Length; i++)
+                    sections[i] = (path[i], radius, radius, 1);
+                var t = (path[1] - path[0]).normalized;
+                Sweep(color, 6, Mathf.Abs(t.y) < .8f ? Vector3.up : Vector3.right, sections);
+            }
+
+            // Roll a shallow protective pad up from the leather, with a shadowed welt.
+            public void Pad(Color32 color, Vector3 center, Vector3 axis, Vector3 across, float width, float depth)
+            {
+                Sweep(color, 12, across,
+                    (center - axis, width * .28f, depth * .32f, .52f),
+                    (center - axis * .82f, width * .76f, depth * .8f, .82f),
+                    (center - axis * .44f, width, depth, 1f),
+                    (center + axis * .4f, width, depth, 1f),
+                    (center + axis * .83f, width * .72f, depth * .83f, .88f),
+                    (center + axis, width * .28f, depth * .32f, .6f));
+            }
+
+            public Mesh Create(string name)
+            {
+                var mesh = new Mesh { name = name };
+                mesh.SetVertices(points);
+                mesh.SetColors(paint);
+                mesh.SetTriangles(triangles, 0);
+                mesh.RecalculateNormals();
+                return mesh;
+            }
+        }
+
+        // Taper, joint creases, fingertip roll and a reinforced strip over the proximal phalanx.
+        static void Finger(Surface s, Vector3 root, Vector3 joint, Vector3 bend, Vector3 tip,
+            float radius, Vector3 across, Vector3 outside)
+        {
+            var end = (tip - bend).normalized;
+            float r = radius;
+            s.Sweep(Leather, 12, across,
+                (root, r * .92f, r, .7f),
+                (Vector3.Lerp(root, joint, .28f), r, r * 1.06f, 1),
+                (Vector3.Lerp(root, joint, .72f), r * .92f, r * .94f, .83f),
+                (joint, r, r, 1),
+                (Vector3.Lerp(joint, bend, .42f), r * .94f, r * .91f, .91f),
+                (Vector3.Lerp(joint, bend, .66f), r * .83f, r * .85f, .62f),
+                (bend, r * .9f, r * .92f, .98f),
+                (Vector3.Lerp(bend, tip, .63f), r * .86f, r * .89f, .92f),
+                (tip, r * .8f, r * .82f, .91f),
+                (tip + end * (r * .43f), r * .66f, r * .68f, .86f),
+                (tip + end * (r * .73f), r * .34f, r * .38f, .79f),
+                (tip + end * (r * .81f), r * .12f, r * .12f, .64f));
+            var digit = (joint - root).normalized;
+            outside = (outside - Vector3.Dot(outside, digit) * digit).normalized;
+            Vector3 pad = Vector3.Lerp(root, joint, .56f) + outside * (r * .92f);
+            s.Pad(Rubber, pad, (joint - root) * .39f, across, r * .79f, r * .25f);
+            s.Pad(Suede, pad + outside * (r * .14f), (joint - root) * .29f, across, r * .62f, r * .2f);
+        }
+
+        public static Mesh Index()
+        {
+            var s = new Surface();
+            Finger(s, new(0, 0, -10), new(3, 4, 28), new(-12, 6, 53), new(-41, 7, 52),
+                14.6f, Vector3.up, Vector3.right);
+            return s.Create("Index");
+        }
+
+        static Surface Glove(bool left, bool open, bool pinch = false)
+        {
+            var s = new Surface();
+            int side = left ? -1 : 1;
+            float offset = left ? 12 : 0;
+            Vector3 P(float x, float y, float z) => new((x + offset) * side, y, z);
+            Vector3 outside = side * Vector3.right;
+            // Broad palm, thenar web and the heel narrowing into the cuff.
+            int palm = s.Sweep(Leather, 24, outside,
+                (P(54, -59, -99), 33, 38, .52f),
+                (P(54, -51, -86), 39, 43, .84f),
+                (P(52, -40, -74), 40, 48, .97f),
+                (P(46, -28, -61), 38, 55, .9f),
+                (P(43, -13, -43), 34, 64, 1),
+                (P(43, 0, -19), 31, 66, 1),
+                (P(45, 9, 2), 26, 60, .85f),
+                (P(44, 14, 17), 21, 52, .7f),
+                (P(42, 15, 23), 14, 39, .45f));
+            s.Pad(Palm, P(28, -7, -61), new(0, 45, 21), outside, 25, 32);
+
+            // A gusset under the thumb and a rolled seam along the back panel.
+            s.Pad(Suede, P(48, 21, -46), new(0, 31, 30), outside, 26, 23);
+            s.Seam(palm + 24, 24, left ? 19 : 5, 6);
+
+            // The curved backing links the knuckle guards to the back of the glove.
+            float top = left ? 40 : 58;
+            float front = left ? 12 : 7;
+            s.Sweep(Palm, 16, Vector3.forward,
+                (P(50, top - 100, front - 39), 15, 11, .72f),
+                (P(56, top - 88, front - 35), 31, 19, .94f),
+                (P(56, top - 52, front - 28), 34, 23, 1),
+                (P(55, top - 24, front - 22), 36, 23, 1),
+                (P(50, top + 1, front - 13), 32, 20, .96f),
+                (P(47, top + 11, front - 11), 25, 15, .82f),
+                (P(47, top + 16, front - 9), 13, 8, .65f));
+            for (int i = 0; i < 4; i++)
+            {
+                float y = top - 29 * i;
+                float z = front - i * 6;
+                float radius = i == 3 ? 12.8f : i == 1 ? 15.4f : 14.4f;
+                Vector3 knuckle = P(i == 0 ? 67 : 73, y, z - 17);
+                s.Pad(Binding, knuckle, new(0, 5, 29), Vector3.up, radius * 1.08f, 11);
+                s.Pad(Suede, knuckle + outside * 5, new(0, 5, 27), Vector3.up, radius, 10);
+                s.Pad(Guard, knuckle + outside * 9, new(0, 4, 20), Vector3.up, radius * .83f, 9);
+                if (!left && i == 0) continue; // separately articulated index
+                float fan = open ? 1.6f - i : 0;
+                Vector3 root = P(46, y, z);
+                Vector3 pip = P(open ? 53 : 42, y + fan * 4 - 1, z + 35);
+                Vector3 dip = P(open ? 48 : 16, y + fan * 9 - 4, z + (open ? 66 : 51));
+                Vector3 tip = P(open ? 36 : left ? -10 : -20, y + fan * 13 - 6,
+                    z + (open ? 89 : left ? 49 : 42) - (i == 3 ? 7 : 0));
+                Finger(s, root, pip, dip, tip, radius, Vector3.up, outside);
+            }
+
+            if (left)
+            {
+                var joint = pinch ? P(32, 66, -34) : P(37, 61, -14);
+                var bend = pinch ? P(24, 88, -3) : P(open ? 29 : 32, open ? 97 : 82, 30);
+                var tip = pinch ? P(19, 80, 33) : P(open ? 13 : 28, open ? 115 : 86, 72);
+                Finger(s, P(34, 28, -49), joint, bend, tip, 18, Vector3.right, Vector3.up);
+                s.Pad(Palm, (joint + bend) * .5f + outside * 15, (bend - joint) * .46f, outside, 5, 12);
+            }
+            else
+            {
+                // The right thumb crosses the web to the opposite side of the grip.
+                int thumb = s.Sweep(Leather, 16, Vector3.up,
+                    (P(40, -15, -75), 30, 31, .86f),
+                    (P(18, 19, -63), 30, 27, 1),
+                    (P(-4, 43, -45), 24, 24, 1),
+                    (P(-26, 58, -31), 19, 21, .87f),
+                    (P(-37, 77, -14), 18, 18, 1),
+                    (P(-41, 91, 14), 16, 17, .95f),
+                    (P(-41, 94, 26), 15, 15, .7f),
+                    (P(-40, 97, 37), 16, 15, .92f),
+                    (P(-37, 100, 56), 14, 14, .86f),
+                    (P(-35, 99, 64), 11, 11, .81f),
+                    (P(-34, 98, 68), 5, 6, .78f));
+                s.Pad(Suede, P(-4, 53, -58), new(-30, 24, 20), Vector3.right, 16, 10);
+                s.Pad(Palm, P(-47, 92, 5), new(-3, 9, 20), Vector3.right, 12, 11);
+                s.Seam(thumb, 16, 3, 9);
+            }
+            return s;
+        }
+
+        public static Mesh Right() => Glove(false, false).Create("Right glove");
+
+        public static Mesh Left()
+        {
+            // One continuous hand mesh, one draw call. Only the fingers and
+            // thumb move between the closed and open shapes during a reach.
+            var glove = Glove(true, false).Create("Support glove");
+            var closed = glove.vertices;
+            var restNormals = glove.normals;
+            var bounds = glove.bounds;
+            void AddPose(string name, Surface pose)
+            {
+                var sculpt = pose.Create(name);
+                var delta = sculpt.vertices;
+                var normals = sculpt.normals;
+                for (int i = 0; i < delta.Length; i++)
+                {
+                    delta[i] -= closed[i];
+                    normals[i] -= restNormals[i];
+                }
+                bounds.Encapsulate(sculpt.bounds);
+                glove.AddBlendShapeFrame(name, 100, delta, normals, null);
+                Object.Destroy(sculpt);
+            }
+            AddPose("Release", Glove(true, true));
+            AddPose("Pinch", Glove(true, false, true));
+            glove.bounds = bounds;
+            return glove;
+        }
+
+        // Both sleeves use one mesh. The wrist is the origin, +Z points down the
+        // forearm. Uneven folds give the fabric a different silhouette to leather.
+        public static Mesh Sleeve()
+        {
+            var s = new Surface();
+            var x = Vector3.right;
+            s.Sweep(Cloth, 24, x,
+                (new(0, 0, 15), 43, 40, .52f),
+                (new(0, 0, 38), 47, 44, .71f),
+                (new(0, 1, 46), 52, 47, .97f),
+                (new(-2, 1, 54), 54, 50, 1.12f),
+                (new(-3, 0, 63), 49, 45, .75f),
+                (new(1, 0, 69), 53, 48, 1),
+                (new(3, 2, 83), 57, 52, 1.1f),
+                (new(0, 2, 98), 53, 49, .81f),
+                (new(1, 0, 116), 61, 55, 1),
+                (new(3, 0, 155), 64, 58, 1),
+                (new(1, -1, 189), 63, 57, .88f),
+                (new(-2, -2, 207), 68, 61, 1.08f),
+                (new(0, 0, 310), 76, 69, 1),
+                (new(0, 0, 540), 86, 80, .72f));
+            s.Sweep(Binding, 28, x,
+                (new(0, 0, -26), 37, 34, .67f),
+                (new(0, 0, -19), 45, 42, 1),
+                (new(0, 0, 4), 48, 45, 1),
+                (new(0, 0, 35), 52, 48, 1),
+                (new(0, 0, 41), 49, 45, .72f));
+            s.Sweep(Palm, 28, x,
+                (new(0, 0, -10), 47, 44, .73f),
+                (new(0, 0, -7), 50, 47, 1.24f),
+                (new(0, 0, 24), 54, 50, 1.04f),
+                (new(0, 0, 28), 51, 47, .82f));
+            for (int i = -5; i <= 5; i++)
+            {
+                float a = i * .17f;
+                Vector3 edge = new(51 * Mathf.Sin(a), 48 * Mathf.Cos(a), 0);
+                s.Cord(Suede, .94f, edge, edge * 1.052f + new Vector3(0, 0, 19));
+            }
+            s.Pad(Rubber, new(0, 49, 10), new(29, 0, 0), Vector3.forward, 14, 5);
+            for (int i = -1; i <= 1; i++)
+                s.Cord(i == 1 ? Tab : Suede, 1.6f, new(-5 + i * 10, 54, 3), new(2 + i * 10, 54, 17));
+            return s.Create("Field sleeve");
         }
     }
 }
-#endif

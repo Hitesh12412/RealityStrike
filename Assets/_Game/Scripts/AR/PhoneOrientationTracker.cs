@@ -20,11 +20,14 @@ namespace RealityStrike.AR
 
         Quaternion simulatedRotation = Quaternion.identity;
         float yawOffsetDeg;
+        float pitchOffsetDeg;
         bool hasYawOffset;
         bool lastReadValid;
         bool sensorLive;
         bool loggedSource;
         float activeElapsed;
+        float flickCooldownUntil;
+        bool flickQueued;
         Quaternion lastWorldRotation = Quaternion.identity;
         Quaternion lastRawLook = Quaternion.identity;
 #if !UNITY_EDITOR
@@ -84,7 +87,7 @@ namespace RealityStrike.AR
         {
             attitude = InputSystem.devices.OfType<AttitudeSensor>()
                 .OrderByDescending(s => s.layout.Contains("GameRotation"))
-                .FirstOrDefault();
+                .FirstOrDefault() ?? AttitudeSensor.current;
             if (attitude != null && !attitude.enabled)
             {
                 enabledAttitude = true;
@@ -124,6 +127,9 @@ namespace RealityStrike.AR
             sensorLive = false;
             hasFirstAttitude = false;
             loggedSource = false;
+            flickQueued = false;
+            flickCooldownUntil = 0f;
+            pitchOffsetDeg = 0f;
             lastSampleTime = Time.unscaledTimeAsDouble;
         }
 
@@ -141,6 +147,7 @@ namespace RealityStrike.AR
 
         public void Recenter()
         {
+            pitchOffsetDeg = 0f;
             if (!TryReadRawLook(out var raw, false))
             {
                 simulatedRotation = Quaternion.identity;
@@ -155,6 +162,34 @@ namespace RealityStrike.AR
                 yawOffsetDeg = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg;
                 hasYawOffset = true;
             }
+        }
+
+        public void RecenterGrip()
+        {
+            if (!TryReadRawLook(out var raw, false))
+            {
+                simulatedRotation = Quaternion.identity;
+                yawOffsetDeg = 0f;
+                pitchOffsetDeg = 0f;
+                hasYawOffset = true;
+                return;
+            }
+            var fwd = raw * Vector3.forward;
+            var flat = new Vector3(fwd.x, 0f, fwd.z);
+            if (flat.sqrMagnitude > .001f)
+            {
+                yawOffsetDeg = Mathf.Atan2(flat.x, flat.z) * Mathf.Rad2Deg;
+                hasYawOffset = true;
+            }
+            float rawPitch = -Mathf.Asin(Mathf.Clamp(fwd.y, -1f, 1f)) * Mathf.Rad2Deg;
+            pitchOffsetDeg = Mathf.Clamp(rawPitch, -35f, 35f);
+        }
+
+        public bool ConsumeFlickReload()
+        {
+            if (!flickQueued) return false;
+            flickQueued = false;
+            return true;
         }
 
         public void AddSimulatedDelta(float deltaYawDeg, float deltaPitchDeg)
@@ -187,6 +222,8 @@ namespace RealityStrike.AR
             }
 
             qWorld = Quaternion.Euler(0f, -yawOffsetDeg, 0f) * raw;
+            if (Mathf.Abs(pitchOffsetDeg) > .01f)
+                qWorld = qWorld * Quaternion.Euler(-pitchOffsetDeg, 0f, 0f);
             double now = Time.unscaledTimeAsDouble;
             float dt = Mathf.Max((float)(now - lastSampleTime), .005f);
             lastSampleTime = now;
@@ -200,6 +237,11 @@ namespace RealityStrike.AR
                 lastAngularVel = new Vector2(w.y, w.x);
                 float speed = Mathf.Abs(angle) / dt;
                 smoothedSpeed = Mathf.Lerp(smoothedSpeed, speed, dt * 8f);
+                if (Time.unscaledTime >= flickCooldownUntil && Mathf.Abs(w.x) > 250f && speed > 275f)
+                {
+                    flickQueued = true;
+                    flickCooldownUntil = Time.unscaledTime + .95f;
+                }
             }
             else
             {
@@ -268,15 +310,24 @@ namespace RealityStrike.AR
                 }
             }
 
-            // 2. Secondary: Gyroscope angular-velocity integration in compensated landscape frame
-            // (+Y is screen-up, +X is screen-right, +Z is toward viewer).
+            // 2. Secondary: Complementary gyro + gravity tilt fusion (prevents pitch/roll drift over long matches).
             if (gyro != null && gyro.added && gyro.enabled)
             {
                 Vector3 w = gyro.angularVelocity.ReadValue() * Mathf.Rad2Deg;
                 if (w.sqrMagnitude > .05f) sensorLive = true;
                 float dt = Mathf.Clamp(Time.unscaledDeltaTime, .001f, .08f);
-                // Turning phone RIGHT rotates negatively around screen +Y; tilting UP rotates positively around +X.
-                AddSimulatedDelta(-w.y * dt, -w.x * dt);
+                simulatedRotation = Quaternion.Normalize(simulatedRotation * Quaternion.Euler(-w.x * dt, -w.y * dt, w.z * dt * .35f));
+                Vector3 gSample = gravity != null && gravity.added && gravity.enabled ? gravity.gravity.ReadValue()
+                    : (accel != null && accel.added && accel.enabled ? accel.acceleration.ReadValue() : Vector3.zero);
+                if (gSample.sqrMagnitude > .3f)
+                {
+                    Vector3 up = (-gSample).normalized;
+                    float gravPitch = Mathf.Asin(Mathf.Clamp(up.z, -1f, 1f)) * Mathf.Rad2Deg;
+                    var fwd = simulatedRotation * Vector3.forward;
+                    float yaw = Mathf.Atan2(fwd.x, fwd.z) * Mathf.Rad2Deg;
+                    var gravTarget = Quaternion.Euler(gravPitch, yaw, 0f);
+                    simulatedRotation = Quaternion.Slerp(simulatedRotation, gravTarget, dt * 1.4f);
+                }
                 look = simulatedRotation;
                 return true;
             }

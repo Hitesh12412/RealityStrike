@@ -2,74 +2,115 @@ using UnityEngine;
 
 namespace RealityStrike.Effects
 {
-    // Synthesizes distinct per-weapon ballistic/energy shots, staged reloads, empty clicks and hit confirms.
+    // Synthesizes 44.1 kHz realistic ballistic/rail shots (supersonic crack, gas blast, mechanical action,
+    // multi-tap acoustic room tail), staged metallic reloads, dry-fire clicks, and tactile armor hit impacts.
     public static class ArcadeSound
     {
-        const int Rate = 32000;
+        const int Rate = 44100;
 
         public static AudioClip Shot(int style)
         {
             var random = new System.Random(211 + style * 37);
-            float duration = style == 2 ? .58f : style == 3 ? .42f : style == 1 ? .36f : .40f;
-            var samples = new float[(int)(Rate * duration)];
-            float lp = 0f, hpPrev = 0f, phase = 0f, harmonic = 0f, sub = 0f;
-            int echo1 = (int)(Rate * (style == 2 ? .085f : style == 3 ? .062f : .052f));
-            int echo2 = (int)(Rate * (style == 2 ? .145f : style == 3 ? .115f : .095f));
+            float duration = style == 2 ? .62f : style == 1 ? .46f : style == 3 ? .48f : .54f;
+            var dry = new float[(int)(Rate * duration)];
+            var samples = new float[dry.Length];
 
-            for (int i = 0; i < samples.Length; i++)
+            float lpLow = 0f, lpMid = 0f, lpCrack = 0f, hpPrev = 0f;
+            float bp1 = 0f, bp2 = 0f;
+            float phase = 0f, sub = 0f, harm = 0f;
+
+            // Different filter coefficients & acoustic characters per firearm
+            float lowCut = style == 2 ? .045f : style == 3 ? .062f : style == 1 ? .075f : .055f;
+            float midCut = style == 2 ? .18f : style == 3 ? .28f : style == 1 ? .34f : .24f;
+            float crackCut = style == 2 ? .55f : .72f;
+
+            for (int i = 0; i < dry.Length; i++)
             {
                 float t = (float)i / Rate;
-                float noise = (float)(random.NextDouble() * 2.0 - 1.0);
-                lp += (noise - lp) * (style == 2 ? .22f : style == 3 ? .42f : style == 1 ? .48f : .65f);
+                float n1 = (float)(random.NextDouble() * 2.0 - 1.0);
+                float n2 = (float)(random.NextDouble() * 2.0 - 1.0);
+                float noise = .65f * n1 + .35f * n2;
+
+                lpLow += (noise - lpLow) * lowCut;
+                lpMid += (noise - lpMid) * midCut;
+                lpCrack += (noise - lpCrack) * crackCut;
                 float high = noise - hpPrev;
-                hpPrev = noise * .75f;
-                float attack = Mathf.Min(1f, t * 3200f);
+                hpPrev = noise * .78f;
 
+                float attack = Mathf.Min(1f, t * 4800f);
                 float wave;
-                if (style == 0) // Sunbeam: magnetic plasma rifle crack + harmonic energy tail
+
+                if (style == 0) // Sunbeam: heavy military railcarbine capacitor discharge + EM thump
                 {
-                    phase += 2f * Mathf.PI / Rate * (165f + 1150f * Mathf.Exp(-t * 28f));
-                    harmonic += 2f * Mathf.PI / Rate * (920f + 1450f * Mathf.Exp(-t * 16f));
-                    float crack = (high * .55f + noise * .25f) * Mathf.Exp(-t * 75f);
-                    float plasma = (Mathf.Sin(phase) + .45f * Mathf.Sin(phase * 2.1f)) * Mathf.Exp(-t * 15f);
-                    float shimmer = Mathf.Sin(harmonic) * Mathf.Exp(-t * 19f);
-                    wave = .45f * crack + .58f * plasma + .32f * shimmer;
+                    phase += 2f * Mathf.PI / Rate * (115f + 780f * Mathf.Exp(-t * 58f));
+                    sub += 2f * Mathf.PI / Rate * (62f + 40f * Mathf.Exp(-t * 42f));
+                    harm += 2f * Mathf.PI / Rate * (640f + 980f * Mathf.Exp(-t * 14f));
+                    float arcCrack = (high * .85f + lpCrack * .45f) * Mathf.Exp(-t * 140f);
+                    float emThump = (Mathf.Sin(sub) * .95f + Mathf.Sin(phase) * .45f) * Mathf.Exp(-t * 28f);
+                    float railBlast = lpMid * Mathf.Exp(-t * 22f) * 1.9f;
+                    float turbine = Mathf.Sin(harm) * Mathf.Exp(-t * 13f) * .22f;
+                    wave = .95f * arcCrack + .90f * emThump + .65f * railBlast + turbine;
                 }
-                else if (style == 3) // Viper 2011: crisp tactical 9mm/.45 snap + heavy punch + slide cycle clack
+                else if (style == 3) // Viper 2011: sharp 9mm/.45 supersonic muzzle crack + fast steel slide snap
                 {
-                    phase += 2f * Mathf.PI / Rate * (135f + 620f * Mathf.Exp(-t * 88f));
-                    sub += 2f * Mathf.PI / Rate * (68f + 110f * Mathf.Exp(-t * 48f));
-                    float crack = (noise * .92f + high * .78f) * Mathf.Exp(-t * 125f);
-                    float bark = lp * Mathf.Exp(-t * 28f) * 2.7f;
-                    float punch = (Mathf.Sin(phase) * .62f + Mathf.Sin(sub) * .78f) * Mathf.Exp(-t * 24f);
-                    float slideBack = t > .026f ? (high * .55f + Mathf.Sin(2f * Mathf.PI * 2650f * t) * .28f) * Mathf.Exp(-(t - .026f) * 165f) : 0f;
-                    float slideReturn = t > .068f ? (high * .42f + Mathf.Sin(2f * Mathf.PI * 1980f * t) * .24f) * Mathf.Exp(-(t - .068f) * 150f) : 0f;
-                    wave = .95f * crack + .78f * bark + .75f * punch + .52f * slideBack + .38f * slideReturn;
+                    // Short non-tonal pressure impulse (no "pew" chirp!)
+                    sub += 2f * Mathf.PI / Rate * (58f + 52f * Mathf.Exp(-t * 120f));
+                    float supersonicCrack = (noise * 1.15f + high * .95f) * Mathf.Exp(-t * 220f);
+                    float muzzlePop = (lpCrack * 1.4f + lpMid * 2.2f) * Mathf.Exp(-t * 46f);
+                    float chestThump = (lpLow * 3.8f + Mathf.Sin(sub) * .55f) * Mathf.Exp(-t * 34f);
+
+                    // Bandpass-filtered steel slide cycle (24ms recoil back, 64ms battery return)
+                    bp1 += ((high - bp1) * .38f);
+                    bp2 += ((bp1 - bp2) * .28f);
+                    float metalNoise = bp1 - bp2;
+                    float slideBack = Click(t - .022f, 160f) * (metalNoise * 2.6f + high * .42f);
+                    float slideReturn = Click(t - .062f, 140f) * (metalNoise * 2.1f + lpMid * .5f);
+                    wave = 1.05f * supersonicCrack + .85f * muzzlePop + .82f * chestThump + .65f * slideBack + .48f * slideReturn;
                 }
-                else if (style == 1) // Striker L: crisp 5.56 tactical carbine snap + bolt clack
+                else if (style == 1) // Striker L: tight 5.56x45mm NATO carbine crack + crisp bolt carrier snap
                 {
-                    phase += 2f * Mathf.PI / Rate * (145f + 460f * Mathf.Exp(-t * 95f));
-                    sub += 2f * Mathf.PI / Rate * (78f + 120f * Mathf.Exp(-t * 55f));
-                    float transient = (noise * .8f + high * .6f) * Mathf.Exp(-t * 145f);
-                    float midBark = lp * Mathf.Exp(-t * 36f) * 2.2f;
-                    float chest = (Mathf.Sin(phase) * .55f + Mathf.Sin(sub) * .65f) * Mathf.Exp(-t * 26f);
-                    float boltClack = t > .022f ? (high * .45f + Mathf.Sin(2f * Mathf.PI * 2400f * t) * .22f) * Mathf.Exp(-(t - .022f) * 190f) : 0f;
-                    wave = .88f * transient + .65f * midBark + .62f * chest + .45f * boltClack;
+                    sub += 2f * Mathf.PI / Rate * (66f + 48f * Mathf.Exp(-t * 140f));
+                    float whipCrack = (high * 1.25f + noise * .95f) * Mathf.Exp(-t * 260f);
+                    float gasBark = (lpCrack * 1.2f + lpMid * 2.4f) * Mathf.Exp(-t * 42f);
+                    float pressure = (lpLow * 3.5f + Mathf.Sin(sub) * .48f) * Mathf.Exp(-t * 36f);
+                    bp1 += ((high - bp1) * .42f);
+                    bp2 += ((bp1 - bp2) * .30f);
+                    float metalNoise = bp1 - bp2;
+                    float boltCycle = Click(t - .019f, 175f) * (metalNoise * 2.4f + high * .35f);
+                    wave = 1.12f * whipCrack + .88f * gasBark + .76f * pressure + .55f * boltCycle;
                 }
-                else // Comet M: heavy 7.62 rifle thump + steel AK bolt slam
+                else // Comet M: heavy 7.62x39mm boom + deep propellant roar + stamped steel AK bolt clank
                 {
-                    phase += 2f * Mathf.PI / Rate * (92f + 290f * Mathf.Exp(-t * 62f));
-                    sub += 2f * Mathf.PI / Rate * (54f + 75f * Mathf.Exp(-t * 34f));
-                    float transient = (noise * .9f + lp * .7f) * Mathf.Exp(-t * 88f);
-                    float heavyBark = lp * Mathf.Exp(-t * 18f) * 2.9f;
-                    float chest = (Mathf.Sin(phase) * .7f + Mathf.Sin(sub) * .85f) * Mathf.Exp(-t * 14f);
-                    float steelBolt = t > .034f ? (noise * .5f + Mathf.Sin(2f * Mathf.PI * 1650f * t) * .35f) * Mathf.Exp(-(t - .034f) * 135f) : 0f;
-                    wave = .82f * transient + .78f * heavyBark + .76f * chest + .55f * steelBolt;
+                    sub += 2f * Mathf.PI / Rate * (48f + 44f * Mathf.Exp(-t * 95f));
+                    float crack = (noise * 1.05f + high * .82f) * Mathf.Exp(-t * 165f);
+                    float deepRoar = (lpMid * 2.9f + lpLow * 4.8f) * Mathf.Exp(-t * 24f);
+                    float subPunch = Mathf.Sin(sub) * .78f * Mathf.Exp(-t * 22f);
+                    bp1 += ((high - bp1) * .26f);
+                    bp2 += ((bp1 - bp2) * .18f);
+                    float heavyMetal = bp1 - bp2;
+                    float akBoltBack = Click(t - .028f, 120f) * (heavyMetal * 3.1f + lpMid * .65f);
+                    float akBoltClose = Click(t - .078f, 115f) * (heavyMetal * 2.4f + lpLow * .9f);
+                    wave = .92f * crack + .95f * deepRoar + .78f * subPunch + .68f * akBoltBack + .52f * akBoltClose;
                 }
 
-                float room = (i >= echo1 ? samples[i - echo1] * .24f : 0f) + (i >= echo2 ? samples[i - echo2] * .12f : 0f);
-                wave = wave * attack + room;
-                samples[i] = .92f * wave / (.68f + Mathf.Abs(wave));
+                dry[i] = wave * attack;
+            }
+
+            // Multi-tap indoor/arena acoustic reflections + low-passed reverb tail
+            int[] taps = {
+                (int)(Rate * .018f), (int)(Rate * .037f), (int)(Rate * .061f),
+                (int)(Rate * .097f), (int)(Rate * .148f), (int)(Rate * .215f)
+            };
+            float[] gains = { .26f, .20f, .15f, .11f, .07f, .04f };
+            float tailLp = 0f;
+            for (int i = 0; i < dry.Length; i++)
+            {
+                float refl = 0f;
+                for (int k = 0; k < taps.Length; k++)
+                    if (i >= taps[k]) refl += dry[i - taps[k]] * gains[k];
+                tailLp += (refl - tailLp) * .22f;
+                float combined = dry[i] + tailLp * .88f;
+                samples[i] = .92f * combined / (.64f + Mathf.Abs(combined));
             }
             return Clip("Shot_" + style, samples);
         }
@@ -79,27 +120,31 @@ namespace RealityStrike.Effects
             var random = new System.Random(91 + style * 29);
             float duration = 1.48f;
             var samples = new float[(int)(Rate * duration)];
-            float pitchBase = style == 0 ? 190f : style == 3 ? 215f : style == 1 ? 155f : 115f;
+            float lp = 0f, hpPrev = 0f;
+            float baseTone = style == 0 ? 220f : style == 3 ? 250f : style == 1 ? 185f : 145f;
 
             for (int i = 0; i < samples.Length; i++)
             {
                 float t = (float)i / Rate;
                 float noise = (float)(random.NextDouble() * 2.0 - 1.0);
-                // Stage 1: latch click (.16s) + slide out (.24s)
-                float magRelease = Click(t - .16f, 95f) * (.55f * noise + .45f * Mathf.Sin(2f * Mathf.PI * 2600f * t));
-                float slideOut = Env(t, .22f, .44f) * (.18f * noise + .08f * Mathf.Sin(2f * Mathf.PI * 420f * t));
-                // Stage 2: firm mag insert + lock slap (.88s - .98s)
-                float magInsert = Click(t - .88f, 45f) * (.65f * Mathf.Sin(2f * Mathf.PI * (pitchBase * 1.4f) * t) + .45f * noise);
-                float magLock = Click(t - .98f, 110f) * (.55f * noise + .4f * Mathf.Sin(2f * Mathf.PI * 3100f * t));
-                // Stage 3: charging handle / bolt rack (1.14s pull, 1.26s forward slam)
-                float boltPull = Click(t - 1.14f, 75f) * (.52f * noise + .38f * Mathf.Sin(2f * Mathf.PI * (1850f - style * 240f) * t));
-                float boltSlam = Click(t - (style == 3 ? 1.24f : 1.26f), style == 3 ? 72f : 65f) * (.76f * noise + .58f * Mathf.Sin(2f * Mathf.PI * (style == 3 ? 2550f : 2200f - style * 350f) * t));
+                lp += (noise - lp) * .22f;
+                float high = noise - hpPrev;
+                hpPrev = noise * .76f;
+
+                // Normalized reload beats converted to the 1.5 second game clock.
+                float magRelease = Click(t - .21f, 115f) * (.68f * high + .32f * noise);
+                float slideOut = Env(t, .22f, .44f) * (.22f * lp + .10f * high);
+                float magInsert = Click(t - 1.02f, 62f) * (.75f * lp * 2.2f + .38f * noise + .32f * Mathf.Sin(2f * Mathf.PI * baseTone * t));
+                float magLock = Click(t - 1.065f, 130f) * (.66f * high + .28f * Mathf.Sin(2f * Mathf.PI * 2950f * t));
+                float boltPull = Click(t - 1.23f, 88f) * (.62f * high + .42f * lp * 1.8f);
+                float boltSlam = Click(t - 1.39f, style == 3 ? 84f : 74f)
+                    * (.82f * high + .72f * lp * 2.1f + .36f * Mathf.Sin(2f * Mathf.PI * (style == 3 ? 2450f : 1950f - style * 260f) * t));
                 float energyCharge = style == 0
-                    ? Env(t, .95f, 1.44f) * .22f * Mathf.Sin(2f * Mathf.PI * ((320f + 780f * (t - .95f)) * t))
+                    ? Env(t, .95f, 1.44f) * .18f * Mathf.Sin(2f * Mathf.PI * ((300f + 720f * (t - .95f)) * t))
                     : 0f;
 
-                float wave = .55f * magRelease + slideOut + .68f * magInsert + .62f * magLock + .60f * boltPull + .82f * boltSlam + energyCharge;
-                samples[i] = .90f * wave / (.72f + Mathf.Abs(wave));
+                float wave = .58f * magRelease + slideOut + .72f * magInsert + .64f * magLock + .62f * boltPull + .86f * boltSlam + energyCharge;
+                samples[i] = .90f * wave / (.70f + Mathf.Abs(wave));
             }
             return Clip("Reload_" + style, samples);
         }
@@ -108,12 +153,15 @@ namespace RealityStrike.Effects
         {
             var random = new System.Random(503);
             var samples = new float[(int)(Rate * .09f)];
+            float hpPrev = 0f;
             for (int i = 0; i < samples.Length; i++)
             {
                 float t = (float)i / Rate;
                 float noise = (float)(random.NextDouble() * 2.0 - 1.0);
-                float wave = Mathf.Exp(-t * 140f) * (.45f * noise + .55f * Mathf.Sin(2f * Mathf.PI * 3400f * t));
-                samples[i] = .75f * wave;
+                float high = noise - hpPrev;
+                hpPrev = noise * .75f;
+                float wave = Mathf.Exp(-t * 165f) * (.62f * high + .42f * Mathf.Sin(2f * Mathf.PI * 3100f * t));
+                samples[i] = .76f * wave;
             }
             return Clip("DryFire", samples);
         }
@@ -121,14 +169,22 @@ namespace RealityStrike.Effects
         public static AudioClip Hit(bool crit = false)
         {
             var random = new System.Random(719);
-            var samples = new float[(int)(Rate * .18f)];
+            var samples = new float[(int)(Rate * .20f)];
+            float lp = 0f, hpPrev = 0f;
             for (int i = 0; i < samples.Length; i++)
             {
                 float t = (float)i / Rate;
                 float noise = (float)(random.NextDouble() * 2.0 - 1.0);
-                float tick = Mathf.Exp(-t * 110f) * (.45f * noise + .55f * Mathf.Sin(2f * Mathf.PI * (crit ? 2650f : 1980f) * t));
-                float chime = Mathf.Exp(-t * 22f) * .45f * Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(920f, crit ? 1680f : 1340f, Mathf.Sqrt(t / .18f)) * t);
-                samples[i] = .85f * (tick + chime);
+                lp += (noise - lp) * .18f;
+                float high = noise - hpPrev;
+                hpPrev = noise * .76f;
+
+                // Crisp armor/drone impact thud + sharp tactile hit confirmation click
+                float impactThud = Mathf.Exp(-t * 48f) * (lp * 2.6f + Mathf.Sin(2f * Mathf.PI * (crit ? 145f : 120f) * t) * .55f);
+                float crispTick = Mathf.Exp(-t * 145f) * (.58f * high + .48f * Mathf.Sin(2f * Mathf.PI * (crit ? 2450f : 1820f) * t));
+                float critConfirm = crit ? Mathf.Exp(-Mathf.Max(0f, t - .045f) * 95f) * (t > .045f ? .52f * Mathf.Sin(2f * Mathf.PI * 2850f * t) : 0f) : 0f;
+                float wave = impactThud + crispTick + critConfirm;
+                samples[i] = .86f * wave / (.65f + Mathf.Abs(wave));
             }
             return Clip(crit ? "HitCrit" : "HitTick", samples);
         }

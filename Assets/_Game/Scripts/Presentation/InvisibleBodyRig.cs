@@ -1,98 +1,181 @@
+using RealityStrike.AR;
 using RealityStrike.Domain;
 using UnityEngine;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("RealityStrike.PlayMode")]
+
 namespace RealityStrike.Presentation
 {
-    // Attached to each invisible BoxCollider child of an InvisibleBodyRig.
-    public sealed class BodyPartMarker : MonoBehaviour
+    // Screen-space capsules are rebuilt from ONE camera image. Never interpolate the
+    // collision geometry or complete a missing joint from a previous observation.
+    internal sealed class ObservedBody
     {
-        public ulong OwnerSeatId { get; internal set; }
-        public BodyPart Part { get; internal set; }
-        public int Damage { get; internal set; }
-        public string ZoneLabel { get; internal set; }
-        public InvisibleBodyRig Rig { get; internal set; }
+        struct Segment
+        {
+            public Vector2 From, To;
+            public float Radius;
+            public BodyPart Part;
+
+            public bool Contains(Vector2 point)
+            {
+                Vector2 line = To - From;
+                float t = Mathf.Clamp01(Vector2.Dot(point - From, line) / Mathf.Max(.001f, line.sqrMagnitude));
+                return (point - (From + t * line)).sqrMagnitude <= Radius * Radius;
+            }
+        }
+
+        readonly Segment[] segments = new Segment[14];
+        readonly Vector2[] points = new Vector2[13];
+        readonly bool[] seen = new bool[13];
+        int count;
+        public bool Valid => count > 0;
+        public Vector2 Center { get; private set; }
+        public Vector2 Tag { get; private set; }
+        public float Span { get; private set; }
+        public Vector3 Shirt { get; private set; }
+
+        public void Read(DuelPoseFeed feed, int person, Rect screen)
+        {
+            count = 0;
+            Shirt = Vector3.zero;
+            if (person >= feed.Count) return;
+            for (int j = 0; j < points.Length; j++)
+            {
+                int i = person * DuelPoseFeed.Stride + j * 3;
+                float x = feed.Joints[i], y = feed.Joints[i + 1];
+                seen[j] = feed.Joints[i + 2] >= .30f && x > 0 && x < 1 && y > 0 && y < 1;
+                points[j] = screen.min + new Vector2(x * screen.width, y * screen.height);
+            }
+            if (!seen[1] || !seen[2]) return;
+            Span = Vector2.Distance(points[1], points[2]);
+            if (Span < screen.height * .037f || Span > screen.height * .95f) return;
+            Vector2 shoulders = (points[1] + points[2]) * .5f;
+            Vector2 hips = (points[7] + points[8]) * .5f;
+            float length = Vector2.Distance(shoulders, hips);
+            bool torso = seen[7] && seen[8] && length > .42f * Span && length < 3.4f * Span;
+            bool nose = seen[0] && Vector2.Distance(points[0], shoulders) < 1.35f * Span;
+            if (!torso && !nose) return;
+
+            Center = torso ? Vector2.Lerp(shoulders, hips, .37f) : shoulders;
+            Tag = (nose ? points[0] : shoulders) + Vector2.up * (.42f * Span + screen.height * .042f);
+            if (nose) Add(BodyPart.Head, points[0], points[0], .245f);
+            if (torso)
+            {
+                Shirt = feed.ShirtColors[person];
+                Vector2 mid = Vector2.Lerp(shoulders, hips, .65f);
+                Add(BodyPart.Torso, shoulders, mid, .39f, true);
+                Add(BodyPart.Pelvis, mid, hips, .34f, true);
+            }
+            else
+            {
+                // A close crop can show just the face and shoulders.
+                Add(BodyPart.Torso, points[1], points[2], .13f);
+            }
+
+            for (int side = 0; side < 2; side++)
+            {
+                var arm = side == 0 ? BodyPart.LeftArm : BodyPart.RightArm;
+                var leg = side == 0 ? BodyPart.LeftLeg : BodyPart.RightLeg;
+                if (seen[5 + side] && seen[3 + side])
+                    Add(side == 0 ? BodyPart.LeftHand : BodyPart.RightHand, points[5 + side], points[5 + side], .14f);
+                Link(arm, 1 + side, 3 + side, .135f);
+                Link(arm, 3 + side, 5 + side, .115f);
+                Link(leg, 7 + side, 9 + side, .175f);
+                Link(leg, 9 + side, 11 + side, .13f);
+            }
+        }
+
+        void Link(BodyPart part, int a, int b, float radius)
+        {
+            if (seen[a] && seen[b] && Vector2.Distance(points[a], points[b]) < Span * 2.4f)
+                Add(part, points[a], points[b], radius);
+        }
+
+        void Add(BodyPart part, Vector2 from, Vector2 to, float radius, bool flatEnds = false)
+        {
+            if (flatEnds)
+            {
+                // Keep a rounded chest from swallowing the pelvis or extending above the shoulders.
+                Vector2 inset = Vector2.ClampMagnitude((to - from) * .48f, Span * radius * .72f);
+                from += inset;
+                to -= inset;
+            }
+            segments[count++] = new Segment { From = from, To = to, Radius = Span * radius, Part = part };
+        }
+
+        public BodyPart At(Vector2 point)
+        {
+            for (int i = 0; i < count; ++i)
+                if (segments[i].Contains(point)) return segments[i].Part;
+            return BodyPart.None;
+        }
+
+#if UNITY_EDITOR
+        public Vector2 PartCenter(BodyPart part)
+        {
+            for (int i = 0; i < count; ++i)
+                if (segments[i].Part == part) return (segments[i].From + segments[i].To) * .5f;
+            return Vector2.zero;
+        }
+#endif
     }
 
-    // Purely invisible 3D human body-part BoxCollider rig (ZERO MeshRenderer / ZERO visible box).
-    // Positioned at each rival's world-anchored spot and scaled to real standing human meters.
-    // Built so future on-device pose detection (e.g. ARKit / MediaPipe) can drive UpdateBoxWorld(...)
-    // without changing combat raycasting or host-authoritative validation.
     public sealed class InvisibleBodyRig : MonoBehaviour
     {
         public ulong OwnerSeatId { get; private set; }
-        BoxCollider[] colliders;
+        internal ObservedBody Body { get; private set; }
+        internal bool Paired { get; private set; }
+        Vector3 shirt;
+        Vector2 lastCenter;
+        float lastSeen = float.NegativeInfinity;
+        float lastSpan;
 
         public static InvisibleBodyRig Create(ulong seatId, string alias, Transform parent = null)
         {
             var root = new GameObject("InvisibleBody_" + alias);
-            if (parent) root.transform.SetParent(parent, false);
+            root.transform.SetParent(parent, false);
             var rig = root.AddComponent<InvisibleBodyRig>();
-            rig.Build(seatId);
+            rig.OwnerSeatId = seatId;
+            rig.Bind(null, 0);
             return rig;
         }
 
-        void Build(ulong seatId)
+        internal void ResetPair()
         {
-            OwnerSeatId = seatId;
-            var zones = BodyHitbox.Zones;
-            colliders = new BoxCollider[zones.Length];
-            for (int i = 0; i < zones.Length; i++)
-            {
-                var z = zones[i];
-                var child = new GameObject("Box_" + z.Part);
-                child.transform.SetParent(transform, false);
-                child.transform.localPosition = new Vector3(z.CenterX, z.CenterY, 0f);
-                child.transform.localRotation = Quaternion.identity;
-
-                // Invisible trigger box only — strictly no MeshRenderer or wireframe!
-                var box = child.AddComponent<BoxCollider>();
-                box.isTrigger = true;
-                box.size = new Vector3(z.SizeX, z.SizeY, z.SizeZ);
-                box.center = Vector3.zero;
-
-                var marker = child.AddComponent<BodyPartMarker>();
-                marker.OwnerSeatId = seatId;
-                marker.Part = z.Part;
-                marker.Damage = z.Damage;
-                marker.ZoneLabel = z.Label;
-                marker.Rig = this;
-
-                colliders[i] = box;
-            }
+            Paired = false;
+            lastSeen = float.NegativeInfinity;
+            Bind(null, 0);
         }
 
-        // Convert a world hit point inside one of the invisible boxes back into canonical rival local meters.
-        public Vector2 WorldToBodyMeters(Vector3 worldHit)
+        internal void Pair(ObservedBody body, float now)
         {
-            Vector3 local = transform.InverseTransformPoint(worldHit);
-            return new Vector2(local.x, local.y);
+            shirt = body.Shirt;
+            Paired = true;
+            Bind(body, now);
         }
 
-        // Raycast across all active invisible body rigs from a camera screen point.
-        public static bool RaycastScreen(Camera cam, Vector2 screenPoint, out BodyPartMarker marker,
-            out Vector2 bodyMeters, out float distanceMeters, float maxDistance = 40f)
+        internal void Bind(ObservedBody body, float now)
         {
-            marker = null;
-            bodyMeters = Vector2.zero;
-            distanceMeters = maxDistance;
-            if (!cam) return false;
-
-            Ray ray = cam.ScreenPointToRay(screenPoint);
-            var hits = Physics.RaycastAll(ray, maxDistance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide);
-            float closest = float.MaxValue;
-            for (int i = 0; i < hits.Length; i++)
+            Body = body;
+            if (body != null)
             {
-                var m = hits[i].collider.GetComponent<BodyPartMarker>();
-                if (!m || !m.Rig || !m.Rig.gameObject.activeInHierarchy) continue;
-                if (hits[i].distance < closest)
-                {
-                    closest = hits[i].distance;
-                    marker = m;
-                    bodyMeters = m.Rig.WorldToBodyMeters(hits[i].point);
-                    distanceMeters = hits[i].distance;
-                }
+                lastCenter = body.Center;
+                lastSpan = body.Span;
+                lastSeen = now;
             }
-            return marker != null;
+            if (gameObject.activeSelf != (body != null)) gameObject.SetActive(body != null);
+        }
+
+        // Used only in rooms with multiple rivals. History can disambiguate two
+        // observations but never supplies a body on a frame with none.
+        internal float MatchCost(ObservedBody body, float now)
+        {
+            if (!Paired || !body.Valid || body.Shirt == Vector3.zero) return float.PositiveInfinity;
+            float color = Vector3.Distance(shirt, body.Shirt);
+            if (color > .26f) return float.PositiveInfinity;
+            if (now - lastSeen > .30f) return color;
+            float delta = Vector2.Distance(body.Center, lastCenter) / Mathf.Max(lastSpan, body.Span);
+            return color + .055f * Mathf.Min(2f, delta);
         }
     }
 }

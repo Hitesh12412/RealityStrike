@@ -31,6 +31,9 @@ namespace RealityStrike.AR
         [SerializeField] ARPointCloudManager pointClouds;
         [SerializeField] RawImage preview;
 
+        const float TrackingGraceSeconds = 1.4f;
+        const float FrameFreshSeconds = 1.25f;
+
         readonly List<ARRaycastHit> hits = new List<ARRaycastHit>();
         readonly List<ARAnchor> ownedAnchors = new List<ARAnchor>();
         ARInputManager input;
@@ -40,9 +43,12 @@ namespace RealityStrike.AR
         XRManagerSettings loader;
         RearCameraPreview stream;
         Pose initialPose;
-        bool cameraOnly, paused, placed, freshFrame;
+        bool cameraOnly, duel, paused, placed;
+        public DuelPoseFeed Poses { get; private set; }
         bool inBackground = false, unfocused = false;
         float frameDeadline;
+        float lastFrameTime = -10f;
+        float lastTrackingTime = -10f;
         float scanningAge;
         int lastFeaturePoints;
         Vector3 prevCamPos;
@@ -55,6 +61,11 @@ namespace RealityStrike.AR
         public string StabilityHint { get; private set; }
         public bool IsEnvironmentStable => string.IsNullOrEmpty(StabilityHint);
         public int FeaturePointCount => lastFeaturePoints;
+        public bool Has6DoFPose => Mode == CameraMode.Tracked && view != null;
+        public bool HasLiveAnchor => ownedAnchors.Exists(a => a != null);
+        public float LightBrightness { get; private set; } = 1f;
+        public Color LightTint { get; private set; } = Color.white;
+        bool HasFreshFrame => Time.realtimeSinceStartup - lastFrameTime <= FrameFreshSeconds;
         bool Suspended => paused || inBackground || unfocused;
         public bool Playable => !Suspended && (Mode == CameraMode.Tracked ||
             Mode == CameraMode.Camera || Mode == CameraMode.Editor);
@@ -73,12 +84,38 @@ namespace RealityStrike.AR
 
         public void Begin() => Open(false);
         public void UseCamera() => Open(true);
-        public void Retry() => Open(cameraOnly);
+        public void UseDuelCamera() => Open(true, true);
+        public void Retry() => Open(cameraOnly, duel);
 
-        void Open(bool direct)
+        public void ResetTracking()
+        {
+            if (cameraOnly || stream != null)
+            {
+                Retry();
+                return;
+            }
+            ClearWorldAnchors();
+            placed = false;
+            scanningAge = 0f;
+            lastTrackingTime = -10f;
+            StabilityHint = null;
+            if (session && session.subsystem != null)
+            {
+                session.Reset();
+                SetMode(CameraMode.Scanning, "Tracking reset — slowly scan a clear, well-lit surface.");
+            }
+            else
+            {
+                Retry();
+            }
+        }
+
+        void Open(bool direct, bool trackPlayers = false)
         {
             Stop();
             cameraOnly = direct;
+            duel = trackPlayers;
+            if (duel) Poses = new DuelPoseFeed();
             paused = false;
             scanningAge = 0f;
             StabilityHint = null;
@@ -227,8 +264,13 @@ namespace RealityStrike.AR
                 pointClouds.trackablesChanged.AddListener(OnPointCloudsChanged);
             }
             cameraManager.requestedFacingDirection = CameraFacingDirection.World;
+            cameraManager.requestedLightEstimation = LightEstimation.AmbientIntensity | LightEstimation.AmbientColor;
             cameraManager.frameReceived += OnCameraFrame;
             frameDeadline = Time.realtimeSinceStartup + 8f;
+            lastFrameTime = Time.realtimeSinceStartup;
+            lastTrackingTime = -10f;
+            LightBrightness = 1f;
+            LightTint = Color.white;
             cameraManager.enabled = true;
             background.enabled = true;
             scanningAge = 0f;
@@ -243,10 +285,15 @@ namespace RealityStrike.AR
             lastFeaturePoints = count;
         }
 
-        void OnCameraFrame(ARCameraFrameEventArgs _)
+        void OnCameraFrame(ARCameraFrameEventArgs args)
         {
-            freshFrame = !Suspended;
-            frameDeadline = Time.realtimeSinceStartup + 2.5f;
+            if (Suspended) return;
+            lastFrameTime = Time.realtimeSinceStartup;
+            frameDeadline = lastFrameTime + 3.0f;
+            if (args.lightEstimation.averageBrightness.HasValue)
+                LightBrightness = Mathf.Lerp(LightBrightness, Mathf.Clamp(args.lightEstimation.averageBrightness.Value, .35f, 1.45f), .2f);
+            if (args.lightEstimation.colorCorrection.HasValue)
+                LightTint = Color.Lerp(LightTint, args.lightEstimation.colorCorrection.Value, .2f);
         }
 
         void Update()
@@ -255,6 +302,7 @@ namespace RealityStrike.AR
             if (stream != null)
             {
                 stream.Update();
+                if (duel) stream.Track(Poses);
                 if (stream.TimedOut)
                 {
                     ClosePreview();
@@ -284,17 +332,31 @@ namespace RealityStrike.AR
 
             StabilityHint = DescribeTrackingIssue();
 
-            if (!freshFrame || ARSession.state != ARSessionState.SessionTracking || !background.backgroundRenderingEnabled)
+            bool sessionTracking = HasFreshFrame && ARSession.state == ARSessionState.SessionTracking && background.backgroundRenderingEnabled;
+            if (sessionTracking)
             {
+                lastTrackingTime = Time.realtimeSinceStartup;
+            }
+            else
+            {
+                // Keep placed AR anchors alive across brief tracking hiccups (e.g. fast turns)
+                // so the player isn't kicked back to a modal dialog mid-firefight.
+                bool withinGrace = placed && (Time.realtimeSinceStartup - lastTrackingTime) <= TrackingGraceSeconds
+                    && ARSession.notTrackingReason != NotTrackingReason.InsufficientLight;
+                if (withinGrace)
+                {
+                    if (string.IsNullOrEmpty(StabilityHint))
+                        StabilityHint = "Stabilizing AR — turn smoothly.";
+                    return;
+                }
                 string msg = StabilityHint ?? "Find a stable, well-lit empty place and rescan slowly.";
                 if (placed) SetMode(CameraMode.TrackingLost, msg);
                 else SetMode(CameraMode.Scanning, msg);
-                placed = false;
                 return;
             }
 
             if (Mode == CameraMode.Scanning) scanningAge += dt;
-            if (!placed && !TryGetPlacementPose(out _, out _))
+            if (!placed && !HasLiveAnchor && !TryGetPlacementPose(out _, out _))
             {
                 string msg = StabilityHint ?? (scanningAge > 3.5f
                     ? "Move to a stable, well-lit empty space with texture (desk, laptop edge, or floor)."
@@ -325,12 +387,14 @@ namespace RealityStrike.AR
             return null;
         }
 
+        public bool TryGetPlacementPose(out Pose worldPose) => TryGetPlacementPose(out worldPose, out _);
+
         // Works for desks/tables near a laptop, floors, vertical walls, AND feature points as fallback.
         public bool TryGetPlacementPose(out Pose worldPose, out ARPlane hitPlane)
         {
             worldPose = default;
             hitPlane = null;
-            if (Suspended || !loader || !freshFrame || !rays.enabled || ARSession.state != ARSessionState.SessionTracking)
+            if (Suspended || !loader || !HasFreshFrame || !rays.enabled || ARSession.state != ARSessionState.SessionTracking)
                 return false;
 
             if (rays.Raycast(view.pixelRect.center, hits, TrackableType.PlaneWithinPolygon))
@@ -352,6 +416,27 @@ namespace RealityStrike.AR
                 {
                     if (hit.distance < .65f || hit.distance > 5.5f) continue;
                     worldPose = hit.pose;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public bool TryGetWorldRayHit(Vector2 screenPos, out Vector3 worldPoint, out Vector3 worldNormal)
+        {
+            worldPoint = default;
+            worldNormal = Vector3.up;
+            if (Suspended || !loader || !HasFreshFrame || !rays || !rays.enabled || ARSession.state != ARSessionState.SessionTracking)
+                return false;
+            if (rays.Raycast(screenPos, hits, TrackableType.PlaneWithinPolygon | TrackableType.FeaturePoint))
+            {
+                foreach (var hit in hits)
+                {
+                    if (hit.distance < .35f || hit.distance > 12f) continue;
+                    worldPoint = hit.pose.position;
+                    worldNormal = (hit.pose.rotation * Vector3.up).normalized;
+                    if (Vector3.Dot(worldNormal, view.transform.position - worldPoint) < 0f)
+                        worldNormal = -worldNormal;
                     return true;
                 }
             }
@@ -382,9 +467,10 @@ namespace RealityStrike.AR
             return anchorTransform != null;
         }
 
-        // Creates a real native ARCore ARAnchor so drones stay physically pinned next to a laptop/desk/wall
-        // even as the user walks around or rotates the phone.
-        public Transform CreateWorldAnchor(Pose worldPose, ARPlane plane = null)
+        public Transform CreateWorldAnchor(Pose worldPose) => CreateWorldAnchor(worldPose, null);
+
+        // Creates a real native ARCore/ARKit ARAnchor so targets stay physically pinned in 6DoF space.
+        public Transform CreateWorldAnchor(Pose worldPose, ARPlane plane)
         {
             ARAnchor anchor = null;
             if (anchors && anchors.enabled && anchors.subsystem != null && plane != null)
@@ -444,6 +530,7 @@ namespace RealityStrike.AR
 
         void ApplySuspension()
         {
+            if (Suspended) Poses?.Invalidate();
             if (stream != null)
             {
                 stream.SetStreaming(!Suspended);
@@ -452,7 +539,7 @@ namespace RealityStrike.AR
             if (!loader || Mode == CameraMode.Starting) return;
             if (Suspended)
             {
-                freshFrame = placed = false;
+                lastFrameTime = -10f;
                 SetMode(CameraMode.TrackingLost, "Tracking paused. Point back at your stable area.");
             }
             else
@@ -488,7 +575,9 @@ namespace RealityStrike.AR
             if (session) session.enabled = false;
             if (loader.isInitializationComplete) loader.DeinitializeLoader();
             loader = null;
-            freshFrame = placed = false;
+            placed = false;
+            lastFrameTime = -10f;
+            lastTrackingTime = -10f;
             if (view) view.transform.SetLocalPositionAndRotation(initialPose.position, initialPose.rotation);
         }
 
@@ -503,6 +592,8 @@ namespace RealityStrike.AR
         public void Stop()
         {
             StopAllCoroutines();
+            Poses?.Dispose();
+            Poses = null;
             ClosePreview();
             ReleaseSession();
             Mode = CameraMode.Starting;

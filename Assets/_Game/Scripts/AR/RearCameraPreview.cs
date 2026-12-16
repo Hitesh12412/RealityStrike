@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace RealityStrike.AR
 {
-    // Keep the stream on the GPU. We never read, store or send camera pixels.
+    // Only a local camera duel requests a transient copy of the preview.
     internal sealed class RearCameraPreview
     {
         readonly RawImage image;
@@ -78,6 +78,11 @@ namespace RealityStrike.AR
             image.rectTransform.sizeDelta = size;
             image.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -angle);
             image.enabled = true;
+        }
+
+        public void Track(DuelPoseFeed feed)
+        {
+            if (Ready && streaming) feed.Update(stream, viewport, angle, image.uvRect);
         }
 
         public void Close()

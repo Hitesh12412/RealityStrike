@@ -25,6 +25,8 @@ namespace RealityStrike.Presentation
         Text health, points, clock, energy, reloadText, prompt, mode, heading, message, model, aimLabel, waveLabel, emptyCallout;
         public void Model(string title) => model.text = title + "    >";
         Button primary, secondary, quit, recenter, torch;
+        RectTransform pauseTools;
+        Text flickLabel, soundLabel;
         PanelShape healthFill, reloadFill, remaining, promptBg, aimRing, aimCore, reticleRing, reticleDot, torchRing, waveBg;
         Text torchLabel;
         PanelShape[] ammoSegments;
@@ -56,63 +58,65 @@ namespace RealityStrike.Presentation
             var ui = new ScreenUI(body, title);
             shot = game.Fire;
             hud = Fill(safe, "Round");
-            var hp = Panel(hud, "Health", TL, 155, -64, 246, 78, Plate, 13).transform;
+            var glass = new Color32(9, 15, 22, 132);
+            var rim = new Color32(246, 249, 255, 202);
+            var hp = Panel(hud, "Health", TL, 142, -54, 218, 60, glass, 4).transform;
             Panel(hp, "Cross", Left, 32, 7, 22, 8, Cyan);
             Panel(hp, "Cross", Left, 32, 7, 8, 22, Cyan);
-            health = ui.Label(hp, "100", Left, 96, 8, 84, 50, 32, Color.white, true);
-            mode = ui.Label(hp, "CAMERA", Left, 188, 8, 99, 42, 18, IceText);
-            Panel(hp, "Track", Left, 123, -21, 202, 7, new Color32(54, 75, 90, 255));
-            healthFill = Panel(hp, "Health bar", Left, 22, -21, 202, 7, Cyan);
+            health = ui.Label(hp, "100", Left, 79, 6, 66, 43, 29, Color.white);
+            mode = ui.Label(hp, "CAMERA", Left, 162, 6, 98, 40, 16, IceText);
+            Panel(hp, "Track", Left, 109, -20, 188, 4, new Color32(54, 75, 90, 255));
+            healthFill = Panel(hp, "Health bar", Left, 15, -20, 188, 4, Cyan);
             healthFill.rectTransform.pivot = Left;
 
-            clock = ui.Label(Panel(hud, "Timer", Top, 0, -59, 178, 69, Plate, 12).transform,
-                "03:00", Middle, 0, 0, 152, 62, 38, Color.white, true);
-            waveBg = Panel(hud, "Wave", Top, 0, -110, 146, 30, Plate, 7);
-            waveLabel = ui.Label(waveBg.transform, "WAVE 1", Middle, 0, 0, 134, 26, 17, Cyan, true);
+            clock = ui.Label(Panel(hud, "Timer", Top, 0, -51, 128, 54, glass, 4).transform,
+                "03:00", Middle, 0, 0, 120, 48, 32, Color.white);
+            waveBg = Panel(hud, "Wave", Top, 0, -99, 108, 30, glass, 3);
+            waveLabel = ui.Label(waveBg.transform, "WAVE 1", Middle, 0, 0, 104, 26, 17, Color.white);
             waveBg.gameObject.SetActive(false);
 
-            var score = Panel(hud, "Score", TR, -232, -59, 192, 68, Plate, 12).transform;
-            ui.Label(score, "PTS", Left, 38, 0, 54, 46, 20, Cyan);
-            points = ui.Label(score, "0", Left, 122, 0, 103, 60, 35, Color.white, true);
-            var pause = Panel(hud, "Pause", TR, -73, -60, 79, 71, Plate, 12);
+            var score = Panel(hud, "Score", TR, -183, -51, 150, 54, glass, 4).transform;
+            ui.Label(score, "PTS", Left, 31, 0, 46, 44, 17, IceText);
+            points = ui.Label(score, "0", Left, 96, 0, 88, 50, 29, Color.white);
+            var pause = Panel(hud, "Pause", TR, -61, -51, 58, 58, glass, 0, 30);
             Clickable(pause, game.Pause);
-            Panel(pause.transform, "Bar", Middle, -9, 0, 9, 28, Color.white);
-            Panel(pause.transform, "Bar", Middle, 9, 0, 9, 28, Color.white);
+            Panel(pause.transform, "Rim", Middle, 0, 0, 58, 58, rim, 0, 2);
+            Panel(pause.transform, "Bar", Middle, -6, 0, 5, 20, Color.white);
+            Panel(pause.transform, "Bar", Middle, 6, 0, 5, 20, Color.white);
 
-            model = ui.Button(hud, "Swap", BL, 151, 210, 231, 65, Plate, Cyan, game.Swap, 23)
+            model = ui.Button(hud, "Swap", BL, 141, 178, 216, 48, glass, IceText, game.Swap, 19)
                 .GetComponentInChildren<Text>();
-            var reload = Panel(hud, "Reload", BL, 151, 107, 231, 126, Plate, 16);
+            var reload = Panel(hud, "Reload", BL, 141, 89, 216, 108, glass, 5);
             Clickable(reload, game.Reload);
-            energy = ui.Label(reload.transform, "30  /  90", Middle, 0, 27, 210, 54, 36, Color.white, true);
-            reloadText = ui.Label(reload.transform, "RELOAD", Middle, 0, -14, 209, 34, 21, Cyan);
+            energy = ui.Label(reload.transform, "30  /  90", Middle, 0, 21, 210, 48, 31, Color.white);
+            reloadText = ui.Label(reload.transform, "RELOAD", Middle, 0, -12, 205, 28, 17, IceText);
             ammoSegments = new PanelShape[30];
             for (int i = 0; i < 30; i++)
-                ammoSegments[i] = Panel(reload.transform, "Seg", Left, 14f + i * 6.95f, -43, 4.4f, 12, Color.white);
-            reloadFill = Panel(reload.transform, "Charge", Left, 13, -49, 204, 5, Cyan);
+                ammoSegments[i] = Panel(reload.transform, "Seg", Left, 16f + i * 6.35f, -35, 4f, 9, Color.white);
+            reloadFill = Panel(reload.transform, "Charge", Left, 14, -36, 188, 5, Cyan);
             reloadFill.rectTransform.pivot = Left;
 
-            // Circular AIM button on bottom-left matching reference video
-            var aim = Panel(hud, "Aim", BL, 118, 330, 128, 128, Plate, 0, 64);
+            // Translucent touch surfaces leave the camera visible under each thumb.
+            var aim = Panel(hud, "Aim", BL, 128, 299, 132, 132, glass, 0, 66);
             Clickable(aim, game.ToggleAim);
-            aimRing = Panel(aim.transform, "Edge", Middle, 0, 0, 118, 118, IceText, 0, 5);
-            aimCore = Panel(aim.transform, "Inner", Middle, 0, 0, 102, 102, new Color32(14, 38, 56, 200), 0, 52);
-            aimLabel = ui.Label(aim.transform, "AIM", Middle, 0, 0, 88, 48, 26, IceText, true);
+            aimRing = Panel(aim.transform, "Edge", Middle, 0, 0, 132, 132, rim, 0, 2.5f);
+            aimCore = Panel(aim.transform, "Inner", Middle, 0, 0, 124, 124, Color.clear, 0, 62);
+            aimLabel = ui.Label(aim.transform, "AIM", Middle, 0, 0, 88, 48, 21, IceText);
 
-            var fire = Panel(hud, "Fire", BR, -134, 126, 155, 155, Plate, 0, 80);
+            var fire = Panel(hud, "Fire", BR, -134, 147, 156, 156, glass, 0, 78);
             var holdFire = fire.gameObject.AddComponent<HoldFire>();
             holdFire.Controller = game;
             Clickable(fire, () => { if (!holdFire.ConsumedDownRecently) game.FireCenter(); });
-            Panel(fire.transform, "Edge", Middle, 0, 0, 145, 145, Orange, 0, 5);
-            Panel(fire.transform, "Inner", Middle, 0, 0, 130, 130, Orange, 0, 66);
-            ui.Label(fire.transform, "FIRE", Middle, 0, 0, 106, 60, 31, Ink, true);
-            recenter = ui.Button(hud, "RE-CENTER", TR, -138, -130, 188, 50, Plate, Cyan, game.RecenterView, 19);
+            Panel(fire.transform, "Edge", Middle, 0, 0, 156, 156, rim, 0, 3);
+            ui.Label(fire.transform, "FIRE", Middle, 0, 0, 106, 60, 23, Color.white);
+            recenter = ui.Button(hud, "RE-CENTER", TR, -115, -116, 164, 46, glass, IceText, game.RecenterView, 17);
             recenter.gameObject.SetActive(false);
-            var torchBg = Panel(hud, "Torch", BR, -278, 72, 74, 74, Plate, 0, 38);
-            torchRing = Panel(torchBg.transform, "Edge", Middle, 0, 0, 68, 68, IceText, 0, 3);
-            torchLabel = ui.Label(torchBg.transform, "LIGHT", Middle, 0, 0, 58, 30, 14, IceText, true);
+            var torchBg = Panel(hud, "Torch", BR, -134, 295, 74, 74, glass, 0, 38);
+            torchRing = Panel(torchBg.transform, "Edge", Middle, 0, 0, 74, 74, rim, 0, 2);
+            torchLabel = ui.Label(torchBg.transform, "LIGHT", Middle, 0, 0, 60, 30, 14, IceText);
             torch = Clickable(torchBg, game.ToggleTorch);
-            promptBg = Panel(hud, "Message", Bottom, 0, 26, 480, 42, Plate, 10);
-            prompt = ui.Label(promptBg.transform, "", Middle, 0, 0, 448, 36, 20, IceText);
+            promptBg = Panel(hud, "Message", Bottom, 0, 37, 444, 38, glass, 3);
+            prompt = ui.Label(promptBg.transform, "", Middle, 0, 0, 428, 34, 18, IceText);
             promptBg.gameObject.SetActive(false);
 
             // Empty-magazine warning floating near center reticle (matches frame f_03 of reference video!)
@@ -160,8 +164,8 @@ namespace RealityStrike.Presentation
 
             // Reticle, hitmarker and timer follow physical screen coordinates, even with an asymmetric notch.
             reticle = Rect(transform.parent, "Reticle", Middle, 0, 0, 40, 40);
-            Panel(reticle, "Edge", Middle, 0, 0, 39, 39, Ink, 0, 5);
-            reticleRing = Panel(reticle, "Ring", Middle, 0, 0, 36, 36, Color.white, 0, 2);
+            Panel(reticle, "Edge", Middle, 0, 0, 30, 30, new Color32(0, 0, 0, 115), 0, 4);
+            reticleRing = Panel(reticle, "Ring", Middle, 0, 0, 28, 28, Color.white, 0, 1.5f);
             reticleDot = Panel(reticle, "Dot", Middle, 0, 0, 6, 6, new Color32(84, 255, 138, 255), 0, 4);
 
             hitmarker = Rect(transform.parent, "Hitmarker", Middle, 0, 0, 64, 64);
@@ -189,6 +193,19 @@ namespace RealityStrike.Presentation
             secondary = ui.Button(card, "Secondary", Middle, 0, -127, 436, 65, Plate, IceText, null);
             quit = ui.Button(card, "Menu", Middle, 0, -197, 380, 54, Ink, IceText, game.ExitToMenu, 22);
             quit.GetComponentInChildren<Text>().text = "MAIN MENU";
+
+            // Pause-only tactical tracking & grip tools (hidden on normal scan/results dialogs)
+            pauseTools = Rect(card, "PauseTools", Middle, 0, -2, 616, 118);
+            ui.Button(pauseTools, "RecenterGrip", Middle, -154, 28, 294, 48, Plate, Cyan, game.RecenterGrip, 18)
+                .GetComponentInChildren<Text>().text = "RECENTER GRIP";
+            ui.Button(pauseTools, "ResetTracking", Middle, 154, 28, 294, 48, Plate, Cyan, game.ResetTracking, 18)
+                .GetComponentInChildren<Text>().text = "RESET TRACKING";
+            flickLabel = ui.Button(pauseTools, "FlickReload", Middle, -154, -28, 294, 48, Plate, IceText, game.ToggleFlickReload, 17)
+                .GetComponentInChildren<Text>();
+            soundLabel = ui.Button(pauseTools, "SoundToggle", Middle, 154, -28, 294, 48, Plate, IceText, game.ToggleSoundInRound, 17)
+                .GetComponentInChildren<Text>();
+            pauseTools.gameObject.SetActive(false);
+
             SetActive(false);
         }
 
@@ -202,6 +219,8 @@ namespace RealityStrike.Presentation
             if (!active && hitmarker) hitmarker.gameObject.SetActive(false);
             if (!active && emptyCallout) emptyCallout.gameObject.SetActive(false);
         }
+
+        public void UsePairingLabel() => recenter.GetComponentInChildren<Text>().text = "PAIR AGAIN";
 
         public void SetRecenterVisible(bool visible)
         {
@@ -279,7 +298,7 @@ namespace RealityStrike.Presentation
         public void SetAimState(bool aiming, float spread, bool lockedTarget)
         {
             if (aimRing) aimRing.color = aiming ? Cyan : IceText;
-            if (aimCore) aimCore.color = aiming ? new Color32(28, 128, 128, 220) : new Color32(14, 38, 56, 200);
+            if (aimCore) aimCore.color = aiming ? new Color32(28, 128, 128, 120) : Color.clear;
             if (aimLabel) aimLabel.color = aiming ? Cyan : IceText;
             if (reticle)
             {
@@ -320,6 +339,7 @@ namespace RealityStrike.Presentation
             string other = null, UnityAction alternate = null, bool scan = false)
         {
             SetActive(false);
+            if (pauseTools) pauseTools.gameObject.SetActive(false);
             heading.text = title;
             message.text = description;
             card.anchoredPosition = scan ? new Vector2(0, -215) : Vector2.zero;
@@ -333,6 +353,37 @@ namespace RealityStrike.Presentation
             ActionButton(primary, ok, accept, scan ? -154 : 0, scan ? -33 : -43, scan ? 288 : 436);
             ActionButton(secondary, other, alternate, scan ? 154 : 0, scan ? -33 : -127, scan ? 288 : 436);
             ((RectTransform)quit.transform).anchoredPosition = new Vector2(0, scan ? -95 : -197);
+        }
+
+        public void PauseDialog(string title, string description, string ok, UnityAction accept,
+            string other, UnityAction alternate, bool flickOn, bool soundOn)
+        {
+            SetActive(false);
+            heading.text = title;
+            message.text = description;
+            card.anchoredPosition = Vector2.zero;
+            card.sizeDelta = new Vector2(704, 548);
+            overlay.GetChild(0).gameObject.SetActive(true);
+            reticle.gameObject.SetActive(false);
+            heading.rectTransform.anchoredPosition = new Vector2(0, 204);
+            heading.fontSize = heading.resizeTextMaxSize = 48;
+            message.rectTransform.anchoredPosition = new Vector2(0, 134);
+            message.rectTransform.sizeDelta = new Vector2(612, 64);
+            if (pauseTools)
+            {
+                pauseTools.gameObject.SetActive(true);
+                pauseTools.anchoredPosition = new Vector2(0, 42);
+                UpdatePauseToggles(flickOn, soundOn);
+            }
+            ActionButton(primary, ok, accept, 0, -64, 436);
+            ActionButton(secondary, other, alternate, 0, -142, 436);
+            ((RectTransform)quit.transform).anchoredPosition = new Vector2(0, -216);
+        }
+
+        public void UpdatePauseToggles(bool flickOn, bool soundOn)
+        {
+            if (flickLabel) flickLabel.text = "FLICK RELOAD: " + (flickOn ? "ON" : "OFF");
+            if (soundLabel) soundLabel.text = "SOUND: " + (soundOn ? "ON" : "OFF");
         }
 
         static void ActionButton(Button button, string label, UnityAction action, int x, int y, int width)
@@ -387,7 +438,7 @@ namespace RealityStrike.Presentation
                 if (lastHealth > currentHealth) FlashDamage();
                 lastHealth = currentHealth;
                 health.text = lastHealth.ToString();
-                healthFill.rectTransform.sizeDelta = new Vector2(202f * lastHealth / rules.MaxHealth, 7);
+                healthFill.rectTransform.sizeDelta = new Vector2(188f * lastHealth / rules.MaxHealth, 4);
                 healthFill.color = lastHealth <= rules.MaxHealth * .3f ? Red : Cyan;
             }
             if (lastScore != currentScore)
@@ -424,7 +475,7 @@ namespace RealityStrike.Presentation
             reloadText.color = currentAmmo == 0 && !currentReloading ? Orange : Cyan;
             float value = currentReloading ? 1 - currentReloadRemaining / rules.ReloadSeconds :
                 (float)currentAmmo / rules.MagazineSize;
-            reloadFill.rectTransform.sizeDelta = new Vector2(204 * value, 5);
+            reloadFill.rectTransform.sizeDelta = new Vector2(188 * value, 5);
             reloadFill.gameObject.SetActive(currentReloading);
             if (ammoSegments != null)
             {

@@ -3,28 +3,30 @@ using UnityEngine;
 
 namespace RealityStrike.Effects
 {
-    // Builds high-craftsmanship procedural weapon meshes using smooth StudioShell.shader finish bands:
-    //   a=0   : Matte polymer / armor
-    //   a=38  : Smooth organic triplanar Desert Blotch Camo (Striker L, matching Video #2!)
-    //   a=74  : Smooth silky brushed gunmetal / machined steel (ZERO pixel noise!)
-    //   a=125 : Rich satin oil-rubbed walnut wood (Comet M!)
-    //   a=168 : Smooth tactical leather gloves (built via separate TacticalHandBuilder!)
-    //   a=210 : Brushed anodized copper / rose-gold (Viper 2011 barrel & hammer!)
+    // Builds bespoke, non-toy 3D weapon silhouettes using smooth StudioShell.shader finish bands:
+    //   a=0   : Matte polymer / carbon armor
+    //   a=38  : Smooth organic triplanar Desert Blotch Camo (Striker L)
+    //   a=74  : Smooth silky brushed gunmetal / machined steel
+    //   a=125 : Rich satin oil-rubbed walnut wood (Comet M)
+    //   a=168 : Smooth tactical leather gloves (built via separate TacticalHandBuilder)
+    //   a=210 : Brushed anodized copper / brass / rose-gold
     //   a=255 : Luminous emissive (optic ring-dot reticle, laser, tritium, muzzle flash)
     static class ArcadeShells
     {
-        static readonly Color32 MatteBlack = new(22, 24, 28, 0);
-        static readonly Color32 GripCharcoal = new(30, 32, 37, 0);
-        static readonly Color32 DesertCamo = new(214, 190, 150, 38);   // Triplanar desert blotch camo!
+        static readonly Color32 MatteBlack = new(20, 22, 26, 0);
+        static readonly Color32 GripCharcoal = new(28, 30, 35, 0);
+        static readonly Color32 DesertCamo = new(214, 190, 150, 38);
         static readonly Color32 TanPolymer = new(176, 152, 118, 0);
         static readonly Color32 DarkEarth = new(118, 96, 70, 0);
-        static readonly Color32 SlideBlack = new(30, 33, 39, 74);
-        static readonly Color32 Gunmetal = new(54, 60, 68, 74);
-        static readonly Color32 Steel = new(96, 102, 112, 74);
-        static readonly Color32 Chrome = new(156, 162, 174, 74);
-        static readonly Color32 Walnut = new(138, 76, 46, 125);
+        static readonly Color32 SlideBlack = new(28, 31, 37, 74);
+        static readonly Color32 Gunmetal = new(52, 58, 66, 74);
+        static readonly Color32 Steel = new(96, 104, 114, 74);
+        static readonly Color32 Chrome = new(158, 164, 176, 74);
+        static readonly Color32 Walnut = new(134, 72, 42, 125);
+        static readonly Color32 WalnutDark = new(102, 54, 32, 125);
         static readonly Color32 Copper = new(172, 102, 56, 210);
         static readonly Color32 CopperBright = new(206, 130, 76, 210);
+        static readonly Color32 Brass = new(212, 172, 82, 210);
 
         static readonly Color32 LaserGreen = new(56, 255, 112, 255);
         static readonly Color32 LaserCore = new(212, 255, 222, 255);
@@ -46,18 +48,27 @@ namespace RealityStrike.Effects
                     out laser, out laserDot, out mag, out bolt, out hammer, out trigger);
                 return;
             }
-            BuildRifle(style, root, out shell, out trim, out flash, out handRig,
+            if (style == 2)
+            {
+                BuildCometAK(root, out shell, out trim, out flash, out handRig,
+                    out laser, out laserDot, out mag, out bolt, out hammer, out trigger);
+                return;
+            }
+            if (style == 0)
+            {
+                BuildSunbeamRail(root, out shell, out trim, out flash, out handRig,
+                    out laser, out laserDot, out mag, out bolt, out hammer, out trigger);
+                return;
+            }
+            BuildStrikerCarbine(root, out shell, out trim, out flash, out handRig,
                 out laser, out laserDot, out mag, out bolt, out hammer, out trigger);
         }
 
-        // Smooth wide thin-beveled EOTech holographic sight (matches Video #2 reload_12_7s.png!)
         static void AddBeveledHoloSight(ShellMesh detail, Color32 bodyColor, Color32 trimColor, Color32 reticleColor)
         {
             float zc = .04f;
-            // Low-profile Picatinny clamp base
             detail.Panel(trimColor, new Vector3(0f, .064f, zc), new Vector3(.058f, .012f, .092f), .0025f);
             detail.Panel(bodyColor, new Vector3(0f, .073f, zc + .006f), new Vector3(.068f, .012f, .086f), .003f);
-            // Smooth rounded protective hood loop built via swept TubeElliptic (thin walls, HUGE clear window!)
             detail.TubeElliptic(bodyColor, new[]
             {
                 new Vector3(-.044f, .068f, zc),
@@ -79,12 +90,10 @@ namespace RealityStrike.Effects
                 new Vector2(.022f, .0065f),
                 new Vector2(.022f, .0065f)
             }, Vector3.forward, 12);
-            // Subtle windage dial turret on right flank & front battery housing
             detail.Panel(trimColor, new Vector3(.056f, .096f, zc + .008f), new Vector3(.010f, .020f, .020f), .004f);
             detail.Panel(bodyColor, new Vector3(0f, .082f, zc + .056f), new Vector3(.052f, .018f, .034f), .004f);
             detail.Panel(trimColor, new Vector3(-.022f, .086f, zc + .064f), new Vector3(.018f, .014f, .018f), .003f);
 
-            // Crisp glowing EOTech ring + center dot + 4 micro-ticks centered cleanly around OpticCenter!
             for (int s = 0; s < 20; s++)
             {
                 float a = s * (360f / 20f) * Mathf.Deg2Rad;
@@ -101,8 +110,28 @@ namespace RealityStrike.Effects
             }
         }
 
-        // Flagship tactical 2011 semi-auto pistol matching Video 1 (smooth satin gunmetal, copper barrel & hammer,
-        // angled slide serrations, flared magwell, crisp iron sights, separate dual leather gloved hand rig!)
+        static void AddLaserAndFlash(ShellMesh beamMesh, ShellMesh dotMesh, ShellMesh lightMesh,
+            Transform shell, string id, Vector3 laserOrigin, Vector3 flashOrigin,
+            Color32 coreFlash, Color32 outerFlash, out Transform laser, out Transform laserDot, out Transform flash)
+        {
+            beamMesh.Panel(LaserGreen, new Vector3(0, 0, .5f), new Vector3(.0038f, .0038f, 1f), .0008f);
+            laser = beamMesh.Bake(shell, id + "Laser");
+            laser.localPosition = laserOrigin;
+
+            dotMesh.Ring(LaserCore, 0, .015f, -.004f, .004f, .002f);
+            dotMesh.Ring(LaserGreen, .013f, .028f, -.003f, .003f, .001f);
+            laserDot = dotMesh.Bake(shell, id + "LaserDot");
+            laserDot.localPosition = laserOrigin + Vector3.forward * 4f;
+
+            lightMesh.Ring(coreFlash, 0, .036f, 0, .095f, .010f);
+            lightMesh.Sectors(6, outerFlash, .024f, .105f, .004f, .040f, 0, 16);
+            lightMesh.Ring(outerFlash, .062f, .078f, .010f, .024f, .003f, 0, 360, 24);
+            flash = lightMesh.Bake(shell, id + (coreFlash.b > 220 ? "Pulse" : "Flash"));
+            flash.localPosition = flashOrigin;
+            flash.gameObject.SetActive(false);
+        }
+
+        // 1. VIPER 2011 — Tactical Semi-Auto Pistol (match copper tilting barrel, serrated slide, flared magwell, brass round)
         static void BuildViperPistol(Transform root, out Transform shell, out Transform trim,
             out Transform flash, out TacticalHandRig handRig, out Transform laser,
             out Transform laserDot, out Transform mag, out Transform bolt, out Transform hammer,
@@ -115,15 +144,12 @@ namespace RealityStrike.Effects
             void D(Color32 c, float x, float y, float z, float w, float h, float l, float rx = 0, float ry = 0, float rz = 0, float bevel = .0016f)
                 => details.Panel(c, new Vector3(x, y, z), new Vector3(w, h, l), bevel, new Vector3(rx, ry, rz));
 
-            // Machined dust cover & steel rail frame
             frame.Loft(Gunmetal,
                 (-.072f, .026f, -.004f, .026f),
                 (-.020f, .028f, -.012f, .0275f),
                 (.185f, .028f, -.014f, .0265f),
                 (.316f, .026f, -.013f, .024f));
-            // Flush beveled chrome slide rail seam (centered at X=0!)
             F(Chrome, 0f, .027f, .120f, .054f, .004f, .35f, 0, 0, 0, .001f);
-            // Picatinny rail slots + sleek compact tactical light/laser pod
             F(SlideBlack, 0f, -.018f, .235f, .034f, .009f, .148f, 0, 0, 0, .0015f);
             for (float z = .175f; z < .300f; z += .020f)
                 D(Gunmetal, 0f, -.024f, z, .038f, .005f, .010f, 0, 0, 0, .0008f);
@@ -132,7 +158,6 @@ namespace RealityStrike.Effects
             D(Chrome, 0f, -.044f, .306f, .028f, .022f, .009f, 0, 0, 0, .002f);
             D(LaserGreen, 0f, -.044f, .311f, .009f, .009f, .004f, 0, 0, 0, .001f);
 
-            // Smooth curved trigger guard
             frame.Tube(SlideBlack, new[]
             {
                 new Vector3(0f, -.010f, .140f),
@@ -143,7 +168,6 @@ namespace RealityStrike.Effects
                 new Vector3(0f, -.016f, -.030f)
             }, new[] { .0095f, .009f, .0085f, .0085f, .009f, .0095f }, 14);
 
-            // Swept beavertail grip safety
             frame.TubeElliptic(SlideBlack, new[]
             {
                 new Vector3(0f, .002f, -.048f),
@@ -153,7 +177,6 @@ namespace RealityStrike.Effects
             }, new[] { new Vector2(.024f, .016f), new Vector2(.022f, .014f), new Vector2(.017f, .010f), new Vector2(.011f, .006f) },
                 Vector3.right, 14);
 
-            // Ambidextrous safeties + copper accents + slide stop
             for (int side = -1; side <= 1; side += 2)
             {
                 D(Gunmetal, side * .031f, .018f, -.068f, .010f, .013f, .048f, -8f, 0, 0, .002f);
@@ -162,7 +185,6 @@ namespace RealityStrike.Effects
             D(Gunmetal, -.031f, .020f, .062f, .009f, .011f, .046f, 0, 0, 0, .002f);
             D(Chrome, 0f, .012f, .105f, .058f, .009f, .009f, 0, 0, 0, .002f);
 
-            // Compact double-stack contoured grip
             frame.TubeElliptic(GripCharcoal, new[]
             {
                 new Vector3(0f, -.016f, -.026f),
@@ -181,7 +203,6 @@ namespace RealityStrike.Effects
             for (int side = -1; side <= 1; side += 2)
                 D(Gunmetal, side * .026f, -.114f, -.062f, .004f, .135f, .052f, 19f, 0, 0, .0018f);
 
-            // Flared competition magwell
             F(SlideBlack, 0f, -.212f, -.097f, .068f, .022f, .096f, 19f, 0, 0, .005f);
             D(Copper, 0f, -.220f, -.100f, .070f, .005f, .098f, 19f, 0, 0, .001f);
 
@@ -200,7 +221,6 @@ namespace RealityStrike.Effects
             barrelMesh.Bake(shell, "ViperBarrel").localPosition = new Vector3(0f, .052f, 0f);
             trim = details.Bake(shell, "ViperTrim");
 
-            // Smooth satin gunmetal reciprocating slide with crisp diagonal serrations & copper lightening cuts
             var slideMesh = new ShellMesh();
             slideMesh.Loft(SlideBlack,
                 (-.066f, .084f, .027f, .0285f),
@@ -221,7 +241,6 @@ namespace RealityStrike.Effects
             slideMesh.Serrations(Gunmetal, .029f, .058f, .240f, 6, .0115f, .038f, .005f, .0055f, -20f);
             slideMesh.Panel(MatteBlack, new Vector3(0f, .057f, -.068f), new Vector3(.046f, .050f, .008f), .0025f);
             slideMesh.Panel(Gunmetal, new Vector3(0f, .068f, -.071f), new Vector3(.018f, .016f, .004f), .001f);
-            // Low-profile dovetail rear combat sight + front fiber-optic dot
             slideMesh.Panel(SlideBlack, new Vector3(0f, .089f, -.042f), new Vector3(.044f, .009f, .026f), .0018f);
             slideMesh.Panel(SlideBlack, new Vector3(-.0145f, .099f, -.042f), new Vector3(.0135f, .014f, .020f), .0016f);
             slideMesh.Panel(SlideBlack, new Vector3(.0145f, .099f, -.042f), new Vector3(.0135f, .014f, .020f), .0016f);
@@ -231,7 +250,6 @@ namespace RealityStrike.Effects
             slideMesh.Panel(OpticDot, new Vector3(0f, .101f, .301f), new Vector3(.0046f, .0046f, .003f), .0008f);
             bolt = slideMesh.Bake(shell, "ViperSlide");
 
-            // Machined bronze-copper skeletonized hammer
             var hammerMesh = new ShellMesh();
             hammerMesh.Panel(Copper, new Vector3(0f, .018f, -.016f), new Vector3(.015f, .044f, .022f), .0025f, new Vector3(-32f, 0f, 0f));
             hammerMesh.Panel(CopperBright, new Vector3(0f, .034f, -.036f), new Vector3(.015f, .016f, .028f), .0025f, new Vector3(-16f, 0f, 0f));
@@ -240,14 +258,12 @@ namespace RealityStrike.Effects
             hammer = hammerMesh.Bake(shell, "ViperHammer");
             hammer.localPosition = new Vector3(0f, .022f, -.060f);
 
-            // Flat skeletonized copper trigger
             var triggerMesh = new ShellMesh();
             triggerMesh.Panel(CopperBright, new Vector3(0f, -.020f, .002f), new Vector3(.012f, .038f, .010f), .002f, new Vector3(-8f, 0, 0));
             triggerMesh.Panel(MatteBlack, new Vector3(0f, -.020f, .002f), new Vector3(.0135f, .018f, .0045f), .0006f, new Vector3(-8f, 0, 0));
             trigger = triggerMesh.Bake(shell, "ViperTrigger");
             trigger.localPosition = new Vector3(0f, -.012f, .048f);
 
-            // Extended double-stack magazine w/ brass top round
             var magMesh = new ShellMesh();
             magMesh.TubeElliptic(Gunmetal, new[]
             {
@@ -262,207 +278,288 @@ namespace RealityStrike.Effects
                 new Vector2(.021f, .030f),
                 new Vector2(.024f, .034f)
             }, Vector3.right, 14);
+            // Visible brass 9mm/.45 cartridge at top feed lips + copper basepad
+            magMesh.Ring(Brass, 0f, .0095f, -.046f, -.004f, .0015f, 0, 360, 14);
+            magMesh.Panel(CopperBright, new Vector3(0f, -.008f, -.002f), new Vector3(.012f, .012f, .016f), .003f);
             magMesh.Panel(SlideBlack, new Vector3(0f, -.246f, -.109f), new Vector3(.056f, .026f, .082f), .004f, new Vector3(19f, 0, 0));
             magMesh.Panel(Copper, new Vector3(0f, -.234f, -.105f), new Vector3(.054f, .006f, .076f), .001f, new Vector3(19f, 0, 0));
-            magMesh.Panel(CopperBright, new Vector3(0f, -.012f, -.022f), new Vector3(.018f, .016f, .044f), .004f);
             mag = magMesh.Bake(shell, "ViperMag");
 
-            // Separated articulated dual tactical gloved hands!
             handRig = TacticalHandBuilder.Build(HandStance.PistolDualGrip, "Viper", shell);
 
-            var beamMesh = new ShellMesh();
-            beamMesh.Panel(LaserGreen, new Vector3(0, 0, .5f), new Vector3(.0038f, .0038f, 1f), .0008f);
-            laser = beamMesh.Bake(shell, "ViperLaser");
-            laser.localPosition = new Vector3(0f, -.044f, .312f);
-
-            var dotMesh = new ShellMesh();
-            dotMesh.Ring(LaserCore, 0, .015f, -.004f, .004f, .002f);
-            dotMesh.Ring(LaserGreen, .013f, .028f, -.003f, .003f, .001f);
-            laserDot = dotMesh.Bake(shell, "ViperLaserDot");
-            laserDot.localPosition = new Vector3(0f, -.044f, 4.3f);
-
-            var light = new ShellMesh();
-            light.Ring(FlashWhite, 0, .036f, 0, .095f, .010f);
-            light.Sectors(6, FlashAmber, .024f, .108f, .004f, .042f, 0, 18);
-            light.Ring(FlashAmber, .062f, .080f, .012f, .026f, .004f, 0, 360, 24);
-            flash = light.Bake(shell, "ViperFlash");
-            flash.localPosition = new Vector3(0f, .052f, .352f);
-            flash.gameObject.SetActive(false);
+            AddLaserAndFlash(new ShellMesh(), new ShellMesh(), new ShellMesh(), shell, "Viper",
+                new Vector3(0f, -.044f, .312f), new Vector3(0f, .052f, .352f),
+                FlashWhite, FlashAmber, out laser, out laserDot, out flash);
         }
 
-        // Upgraded rifles with smooth PBR finishes, wide beveled EOTech holo window, & separated TacticalHandRig!
-        static void BuildRifle(int style, Transform root, out Transform shell, out Transform trim,
+        // 2. STRIKER L — FN SCAR-L Tactical Carbine (monolithic CNC receiver, folding UGG stock, EOTech optic, PMAG)
+        static void BuildStrikerCarbine(Transform root, out Transform shell, out Transform trim,
             out Transform flash, out TacticalHandRig handRig, out Transform laser,
             out Transform laserDot, out Transform mag, out Transform bolt, out Transform hammer,
             out Transform trigger)
         {
-            bool wood = style == 2, tan = style == 1;
-            string id = wood ? "Comet" : tan ? "Striker" : "Sunbeam";
             var body = new ShellMesh();
             var detail = new ShellMesh();
-
-            // Smooth organic triplanar desert blotch camo across Striker L (matching Video #2 reload_1_5s / reload_11s!)
-            Color32 paint = tan ? DesertCamo : style == 0 ? Gunmetal : Steel;
-            Color32 rear = wood ? Walnut : tan ? DesertCamo : Gunmetal;
-            Color32 accent = tan ? DarkEarth : Gunmetal;
-            void P(Color32 c, float z, float y, float length, float height, float width, float angle = 0, float x = 0, float bevel = .0028f)
+            void P(Color32 c, float z, float y, float length, float height, float width, float angle = 0, float x = 0, float bevel = .0026f)
                 => detail.Panel(c, new Vector3(x, y, z), new Vector3(width, height, length), bevel, new Vector3(angle, 0, 0));
 
-            // Barrel + machined muzzle brake + flash suppressor grooves
-            body.Ring(Gunmetal, 0, .0135f, .22f, .71f, .002f, 0, 360, 24);
-            body.Ring(SlideBlack, 0, .0195f, .655f, .742f, .002f, 0, 360, 24);
-            for (int i = 0; i < 4; i++) body.Ring(Chrome, 0, .021f, .664f + i * .011f, .669f + i * .011f, .001f, 0, 360, 20);
+            // Heavy fluted barrel + gas block + 3-prong flash suppressor
+            body.Ring(Gunmetal, 0, .0125f, .24f, .68f, .002f, 0, 360, 24);
+            body.Ring(SlideBlack, 0, .0185f, .65f, .74f, .002f, 0, 360, 24);
+            for (int i = 0; i < 3; i++)
+                detail.Panel(Chrome, new Vector3(0f, 0f, .71f), new Vector3(.010f, .036f, .052f), .002f, new Vector3(0f, 0f, i * 60f));
 
-            // Monolithic upper receiver & lower receiver
-            body.Loft(paint,
-                (-.068f, .036f, -.038f, .0275f),
-                (-.035f, .051f, -.049f, .036f),
-                (.225f, .051f, -.049f, .036f),
-                (.254f, .038f, -.034f, .031f));
-            body.Loft(tan ? DesertCamo : Gunmetal,
-                (.075f, -.024f, -.054f, .029f),
-                (.105f, -.024f, -.088f, .033f),
-                (.212f, -.024f, -.078f, .033f),
-                (.225f, -.024f, -.042f, .031f));
+            // Monolithic SCAR-L upper receiver + integral full-length Picatinny rail
+            body.Loft(DesertCamo,
+                (-.072f, .036f, -.036f, .028f),
+                (-.035f, .052f, -.048f, .036f),
+                (.470f, .052f, -.044f, .035f),
+                (.495f, .040f, -.032f, .030f));
+            // Lower receiver & flared STANAG magwell
+            body.Loft(TanPolymer,
+                (-.040f, -.022f, -.052f, .029f),
+                (.085f, -.022f, -.056f, .032f),
+                (.110f, -.022f, -.092f, .034f),
+                (.215f, -.022f, -.084f, .034f),
+                (.230f, -.022f, -.044f, .031f));
 
-            // Contoured buttstock + rubber recoil pad
-            body.Loft(rear,
-                (-.392f, .020f, -.148f, .025f),
-                (-.355f, .032f, -.138f, .029f),
-                (-.215f, wood ? .018f : .035f, wood ? -.062f : -.074f, .028f),
-                (-.14f, .018f, -.040f, .025f),
-                (-.055f, .026f, -.029f, .022f));
-            P(MatteBlack, -.398f, -.063f, .020f, .168f, .056f, 0, 0, .005f);
+            // Folding UGG-boot SCAR buttstock with adjustable cheek riser + rubber pad
+            body.Loft(DesertCamo,
+                (-.395f, .022f, -.145f, .025f),
+                (-.350f, .036f, -.132f, .029f),
+                (-.215f, .042f, -.068f, .028f),
+                (-.135f, .026f, -.042f, .026f),
+                (-.062f, .028f, -.032f, .024f));
+            P(DarkEarth, -.080f, 0f, .024f, .084f, .068f, 0, 0, .004f);
+            P(TanPolymer, -.230f, .046f, .195f, .026f, .056f, 0, 0, .006f);
+            P(MatteBlack, -.402f, -.060f, .022f, .165f, .056f, 0, 0, .005f);
 
-            // Receiver accents & machined side vents (Video #2 reload_11s.png!)
-            if (tan)
+            // Top Picatinny rail teeth + M-LOK side vents + brass deflector + pistol grip + stubby foregrip
+            P(SlideBlack, .205f, .056f, .54f, .010f, .036f, 0, 0, .002f);
+            for (float z = -.04f; z < .47f; z += .018f)
+                P(DarkEarth, z, .063f, .010f, .008f, .042f, 0, 0, .0016f);
+            for (int i = 0; i < 4; i++)
             {
-                for (int i = 0; i < 4; i++)
-                {
-                    P(MatteBlack, .28f + i * .048f, .012f, .024f, .014f, .073f, 0, 0, .002f);
-                    P(DarkEarth, .06f + i * .044f, .018f, .016f, .020f, .076f, 0, 0, .002f);
-                }
-                // Folding stock hinge block & brass deflector
-                P(DarkEarth, -.082f, 0, .022f, .082f, .068f, 0, 0, .004f);
-                P(TanPolymer, -.018f, .020f, .030f, .026f, .078f, 18f, .012f, .003f);
+                P(MatteBlack, .265f + i * .052f, .012f, .030f, .015f, .073f, 0, 0, .002f);
+                P(DarkEarth, .055f + i * .044f, .016f, .018f, .022f, .076f, 0, 0, .002f);
             }
-            else if (style == 0)
-            {
-                for (int i = 0; i < 4; i++)
-                {
-                    P(ShellMesh.Mint, .02f + i * .046f, .022f, .026f, .012f, .075f, -18f, 0, .0015f);
-                    P(ShellMesh.Mint, .26f + i * .055f, .016f, .032f, .010f, .071f, -18f, 0, .0015f);
-                }
-                P(Chrome, -.12f, .026f, .18f, .018f, .064f, 0, 0, .003f);
-            }
-
-            if (!wood)
-            {
-                P(tan ? DesertCamo : Steel, -.246f, .015f, .225f, .048f, .062f, 0, 0, .005f);
-                P(accent, -.315f, -.064f, .065f, .013f, .059f, -18, 0, .003f);
-            }
-
-            // Contoured pistol grip & curved trigger guard
-            P(wood ? Walnut : GripCharcoal, -.042f, -.112f, .059f, .160f, .046f, 20, 0, .006f);
+            P(TanPolymer, -.016f, .020f, .032f, .028f, .078f, 18f, .012f, .003f);
+            P(GripCharcoal, -.042f, -.112f, .058f, .158f, .045f, 20f, 0, .006f);
             P(SlideBlack, .049f, -.089f, .110f, .010f, .018f, 0, 0, .003f);
-            P(SlideBlack, .043f, -.064f, .010f, .046f, .012f, 15, 0, .002f);
+            P(SlideBlack, .043f, -.064f, .010f, .046f, .012f, 15f, 0, .002f);
+            P(SlideBlack, .315f, -.062f, .054f, .064f, .036f, 16f, 0, .005f);
+            P(DarkEarth, .315f, -.092f, .048f, .016f, .038f, 16f, 0, .004f);
 
-            // Handguard, rails & angled foregrip
-            if (wood)
-            {
-                body.Loft(Walnut, (.232f, .028f, -.028f, .029f), (.26f, .038f, -.042f, .034f),
-                    (.405f, .034f, -.032f, .031f), (.440f, .026f, -.026f, .026f));
-                P(Gunmetal, .348f, .005f, .225f, .009f, .068f);
-                P(SlideBlack, .440f, 0, .018f, .068f, .062f);
-                P(Steel, .480f, .026f, .095f, .019f, .023f);
-                P(Gunmetal, .526f, .014f, .021f, .050f, .030f, -26);
-                P(Gunmetal, .164f, .055f, .106f, .019f, .036f);
-                P(SlideBlack, .129f, .068f, .028f, .015f, .039f);
-            }
-            else
-            {
-                float end = tan ? .48f : .54f;
-                body.Loft(tan ? DesertCamo : Gunmetal, (.208f, .051f, -.035f, .035f), (end, .051f, -.035f, .034f));
-                P(SlideBlack, (end - .042f) / 2, .054f, end + .042f, .011f, .035f, 0, 0, .002f);
-                for (float z = -.035f; z < end; z += .016f) P(accent, z, .062f, .009f, .008f, .042f, 0, 0, .0016f);
-                for (float z = .252f; z < end - .012f; z += .028f) P(SlideBlack, z, .026f, .019f, .008f, .070f, 0, 0, .0016f);
-                for (float z = .26f; z < end; z += .016f) P(accent, z, -.012f, .009f, .030f, .078f, 0, 0, .0016f);
-            }
-            P(SlideBlack, .31f, -.058f, .062f, .052f, .036f, 22f, 0, .005f);
-            P(Gunmetal, .31f, -.082f, .046f, .018f, .038f, 22f, 0, .004f);
+            // Side PEQ-15 tactical laser box + flip-up front sight
+            P(TanPolymer, .41f, .014f, .092f, .026f, .032f, 0, -.048f, .004f);
+            P(Chrome, .458f, .014f, .014f, .018f, .022f, 0, -.048f, .003f);
+            P(DarkEarth, .512f, .020f, .030f, .060f, .030f);
+            P(SlideBlack, .520f, .056f, .014f, .052f, .016f, 8f);
 
-            // Wide thin beveled EOTech holographic sight (matches Video #2 reload_12_7s.png!)
-            Color32 opticBody = tan ? DesertCamo : style == 0 ? Steel : Gunmetal;
-            Color32 opticTrim = tan ? DarkEarth : SlideBlack;
-            AddBeveledHoloSight(detail, opticBody, opticTrim, style == 0 ? ShellMesh.Mint : OpticDot);
+            AddBeveledHoloSight(detail, DesertCamo, DarkEarth, OpticDot);
 
-            // Compact side tactical laser pod (tan on Striker L matching Video #2!)
-            P(tan ? TanPolymer : SlideBlack, .42f, .014f, .084f, .024f, .030f, 0, -.046f, .004f);
-            P(Chrome, .464f, .014f, .014f, .018f, .022f, 0, -.046f, .003f);
-
-            float tip = wood ? .625f : tan ? .515f : .565f;
-            P(accent, tip, .020f, .028f, .062f, .028f);
-            P(SlideBlack, tip + .006f, .052f, .013f, wood ? .038f : .054f, .016f, 8);
-            if (!wood) P(accent, tip - .016f, .055f, .011f, .048f, .015f, 28);
-            foreach (float z in new[] { -.02f, .013f, .092f, .184f, .215f })
-            {
-                P(SlideBlack, z, -.008f, .012f, .012f, .073f, 0, 0, .002f);
-                P(Chrome, z, -.008f, .007f, .007f, .075f, 0, 0, .0015f);
-            }
-
-            shell = body.Bake(root, id + "Shell");
-            trim = detail.Bake(shell, id + (style == 0 ? "Rotor" : "Coil"));
+            shell = body.Bake(root, "StrikerShell");
+            trim = detail.Bake(shell, "StrikerCoil");
 
             var magMesh = new ShellMesh();
-            float magRadius = wood ? .265f : .62f;
-            float magArc = wood ? 44f : 16f;
-            var magPivot = new Vector3(0, -.055f, .153f + magRadius);
-            magMesh.Arch(wood ? Gunmetal : (tan ? TanPolymer : Steel), magPivot, magRadius - .044f, magRadius + .044f, .046f, 180, magArc, .004f);
+            var magPivot = new Vector3(0, -.055f, .153f + .62f);
+            magMesh.Arch(TanPolymer, magPivot, .62f - .044f, .62f + .044f, .046f, 180f, 16f, .004f);
             for (int i = -1; i <= 1; i++)
-            {
-                float r = magRadius + i * .020f;
-                magMesh.Arch(accent, magPivot, r - .004f, r + .004f, .048f, 188 - (wood ? 0 : 4), magArc - (wood ? 11 : 6), .001f);
-            }
-            magMesh.Arch(SlideBlack, magPivot, magRadius - .047f, magRadius + .047f, .050f, 180 + magArc - 2, 2, .002f);
-            if (style == 0)
-                magMesh.Panel(ShellMesh.Mint, new Vector3(0, -.12f, .125f), new Vector3(.050f, .075f, .010f), .001f, new Vector3(-12, 0, 0));
-            mag = magMesh.Bake(shell, id + "Mag");
+                magMesh.Arch(DarkEarth, magPivot, .62f + i * .020f - .004f, .62f + i * .020f + .004f, .048f, 184f, 10f, .001f);
+            magMesh.Panel(Brass, new Vector3(0f, -.040f, .155f), new Vector3(.018f, .012f, .046f), .003f);
+            mag = magMesh.Bake(shell, "StrikerMag");
 
             var boltMesh = new ShellMesh();
-            boltMesh.Panel(Chrome, new Vector3(.026f, .034f, .09f), new Vector3(.024f, .018f, .11f), .003f);
-            boltMesh.Panel(SlideBlack, new Vector3(wood ? .048f : -.046f, .040f, wood ? .085f : .055f),
-                new Vector3(.036f, .014f, .020f), .002f);
-            bolt = boltMesh.Bake(shell, id + "Bolt");
+            boltMesh.Panel(Chrome, new Vector3(.026f, .032f, .085f), new Vector3(.024f, .018f, .115f), .003f);
+            boltMesh.Panel(SlideBlack, new Vector3(-.046f, .038f, .055f), new Vector3(.036f, .014f, .020f), .002f);
+            bolt = boltMesh.Bake(shell, "StrikerBolt");
 
             var trigMesh = new ShellMesh();
-            trigMesh.Panel(style == 0 ? ShellMesh.Mint : Copper, new Vector3(0f, -.016f, .002f), new Vector3(.009f, .034f, .009f), .0015f, new Vector3(12f, 0, 0));
-            trigger = trigMesh.Bake(shell, id + "Trigger");
+            trigMesh.Panel(Copper, new Vector3(0f, -.016f, .002f), new Vector3(.009f, .034f, .009f), .0015f, new Vector3(12f, 0, 0));
+            trigger = trigMesh.Bake(shell, "StrikerTrigger");
             trigger.localPosition = new Vector3(0f, -.044f, .032f);
             hammer = null;
 
-            // Separated articulated dual gloved hands!
-            handRig = TacticalHandBuilder.Build(HandStance.RifleGrip, id, shell);
+            handRig = TacticalHandBuilder.Build(HandStance.RifleGrip, "Striker", shell);
 
-            var beamMesh = new ShellMesh();
-            beamMesh.Panel(LaserGreen, new Vector3(0, 0, .5f), new Vector3(.0042f, .0042f, 1f), .001f);
-            laser = beamMesh.Bake(shell, id + "Laser");
-            laser.localPosition = new Vector3(-.046f, .014f, .46f);
+            AddLaserAndFlash(new ShellMesh(), new ShellMesh(), new ShellMesh(), shell, "Striker",
+                new Vector3(-.048f, .014f, .458f), Vector3.forward * .74f,
+                FlashWhite, FlashAmber, out laser, out laserDot, out flash);
+        }
 
-            var dotMesh = new ShellMesh();
-            dotMesh.Ring(LaserCore, 0, .016f, -.004f, .004f, .002f);
-            dotMesh.Ring(LaserGreen, .014f, .030f, -.003f, .003f, .001f);
-            laserDot = dotMesh.Bake(shell, id + "LaserDot");
-            laserDot.localPosition = new Vector3(-.046f, .014f, 4.44f);
+        // 3. COMET M — Modernized AKM 7.62x39 (stamped receiver, ribbed dust cover, elevated gas tube, walnut furniture, banana mag)
+        static void BuildCometAK(Transform root, out Transform shell, out Transform trim,
+            out Transform flash, out TacticalHandRig handRig, out Transform laser,
+            out Transform laserDot, out Transform mag, out Transform bolt, out Transform hammer,
+            out Transform trigger)
+        {
+            var body = new ShellMesh();
+            var detail = new ShellMesh();
+            void P(Color32 c, float z, float y, float length, float height, float width, float angle = 0, float x = 0, float bevel = .0026f)
+                => detail.Panel(c, new Vector3(x, y, z), new Vector3(width, height, length), bevel, new Vector3(angle, 0, 0));
 
-            var light = new ShellMesh();
-            Color32 coreFlash = style == 0 ? ShellMesh.Ice : FlashWhite;
-            Color32 outerFlash = style == 0 ? ShellMesh.Mint : FlashAmber;
-            light.Ring(coreFlash, 0, .038f, 0, .095f, .012f);
-            light.Sectors(6, outerFlash, .026f, .098f, .005f, .038f, 0, 15);
-            light.Ring(outerFlash, .064f, .080f, .010f, .022f, .003f, 0, 360, 24);
-            flash = light.Bake(shell, id + (style == 0 ? "Pulse" : "Flash"));
-            flash.localPosition = Vector3.forward * .74f;
-            flash.gameObject.SetActive(false);
+            // Exposed AK barrel + elevated AK gas tube + slant compensator
+            body.Ring(Gunmetal, 0, .0125f, .24f, .70f, .002f, 0, 360, 24);
+            body.Ring(SlideBlack, 0, .0175f, .69f, .755f, .002f, 0, 360, 20);
+            detail.Panel(SlideBlack, new Vector3(0f, .004f, .748f), new Vector3(.024f, .024f, .028f), .003f, new Vector3(-28f, 0, 0));
+            // Characteristic upper gas tube above barrel
+            body.Ring(Gunmetal, 0, .0115f, .22f, .515f, .002f, 0, 360, 18);
+            P(Gunmetal, .37f, .034f, .29f, .022f, .024f, 0, 0, .006f);
+            P(SlideBlack, .515f, .022f, .032f, .048f, .028f, 18f, 0, .003f);
+
+            // Stamped steel AK receiver + ribbed dust cover
+            body.Loft(Gunmetal,
+                (-.078f, .032f, -.042f, .026f),
+                (-.040f, .048f, -.046f, .032f),
+                (.215f, .048f, -.046f, .032f),
+                (.235f, .034f, -.036f, .029f));
+            // Ribbed top dust cover
+            P(SlideBlack, .078f, .054f, .285f, .016f, .054f, 0, 0, .006f);
+            for (float z = -.02f; z < .17f; z += .034f)
+                P(Steel, z, .062f, .012f, .005f, .048f, 0, 0, .0015f);
+
+            // Classic sloped AKM walnut stock + steel buttplate
+            body.Loft(Walnut,
+                (-.405f, .004f, -.148f, .024f),
+                (-.345f, .016f, -.132f, .027f),
+                (-.210f, .016f, -.068f, .026f),
+                (-.085f, .024f, -.042f, .025f));
+            P(SlideBlack, -.410f, -.072f, .018f, .156f, .050f, 0, 0, .004f);
+            P(Steel, -.092f, -.008f, .028f, .068f, .056f, 0, 0, .003f);
+
+            // Rich walnut pistol grip + classic upper/lower walnut handguard with steel retainer
+            P(WalnutDark, -.040f, -.112f, .054f, .156f, .042f, 22f, 0, .006f);
+            body.Loft(Walnut, (.236f, .030f, -.026f, .030f), (.28f, .040f, -.040f, .035f),
+                (.420f, .038f, -.034f, .032f), (.452f, .028f, -.026f, .028f));
+            P(SlideBlack, .456f, .004f, .020f, .068f, .062f, 0, 0, .003f);
+            P(SlideBlack, .046f, -.084f, .105f, .009f, .016f, 0, 0, .0025f);
+            // Hooded AK front sight tower + rear tangent leaf sight + right selector bar
+            P(SlideBlack, .645f, .028f, .024f, .072f, .026f, -8f, 0, .002f);
+            P(OpticDot, .645f, .062f, .006f, .014f, .004f, 0, 0, .0008f);
+            P(Steel, .185f, .058f, .085f, .014f, .030f, 0, 0, .002f);
+            P(Steel, .085f, .012f, .145f, .014f, .008f, 0, .034f, .0015f);
+
+            // Side-mounted dovetail rail + low-profile reflex optic
+            P(Gunmetal, .040f, .024f, .115f, .032f, .012f, 0, -.036f, .002f);
+            P(SlideBlack, .040f, .052f, .086f, .028f, .046f, 0, -.020f, .003f);
+            AddBeveledHoloSight(detail, SlideBlack, Gunmetal, OpticDot);
+
+            // Underbarrel rail laser module
+            P(SlideBlack, .465f, -.026f, .078f, .022f, .028f, 0, 0, .004f);
+            P(Chrome, .506f, -.026f, .012f, .016f, .020f, 0, 0, .003f);
+
+            shell = body.Bake(root, "CometShell");
+            trim = detail.Bake(shell, "CometCoil");
+
+            // Iconic curved 7.62 banana steel magazine with stamped vertical ribs
+            var magMesh = new ShellMesh();
+            float magRadius = .255f;
+            float magArc = 46f;
+            var magPivot = new Vector3(0, -.055f, .153f + magRadius);
+            magMesh.Arch(Steel, magPivot, magRadius - .044f, magRadius + .044f, .044f, 180f, magArc, .004f);
+            for (int i = -1; i <= 1; i++)
+            {
+                float r = magRadius + i * .019f;
+                magMesh.Arch(Gunmetal, magPivot, r - .004f, r + .004f, .046f, 188f, magArc - 11f, .001f);
+            }
+            magMesh.Arch(SlideBlack, magPivot, magRadius - .047f, magRadius + .047f, .048f, 180f + magArc - 2f, 2f, .002f);
+            magMesh.Panel(Brass, new Vector3(0f, -.036f, .155f), new Vector3(.018f, .012f, .048f), .003f);
+            mag = magMesh.Bake(shell, "CometMag");
+
+            // Right-side hooked AK charging handle & steel bolt carrier
+            var boltMesh = new ShellMesh();
+            boltMesh.Panel(Chrome, new Vector3(.028f, .028f, .095f), new Vector3(.022f, .018f, .118f), .003f);
+            boltMesh.Panel(Steel, new Vector3(.048f, .026f, .090f), new Vector3(.032f, .014f, .020f), .0025f);
+            bolt = boltMesh.Bake(shell, "CometBolt");
+
+            var trigMesh = new ShellMesh();
+            trigMesh.Panel(Steel, new Vector3(0f, -.016f, .002f), new Vector3(.009f, .034f, .009f), .0015f, new Vector3(12f, 0, 0));
+            trigger = trigMesh.Bake(shell, "CometTrigger");
+            trigger.localPosition = new Vector3(0f, -.044f, .032f);
+            hammer = null;
+
+            handRig = TacticalHandBuilder.Build(HandStance.RifleGrip, "Comet", shell);
+
+            AddLaserAndFlash(new ShellMesh(), new ShellMesh(), new ShellMesh(), shell, "Comet",
+                new Vector3(0f, -.026f, .506f), Vector3.forward * .755f,
+                FlashWhite, FlashAmber, out laser, out laserDot, out flash);
+        }
+
+        // 4. SUNBEAM — Military Directed-Energy Rail Carbine (split accelerator rails, plasma coils, thumbhole stock, energy cell)
+        static void BuildSunbeamRail(Transform root, out Transform shell, out Transform trim,
+            out Transform flash, out TacticalHandRig handRig, out Transform laser,
+            out Transform laserDot, out Transform mag, out Transform bolt, out Transform hammer,
+            out Transform trigger)
+        {
+            var body = new ShellMesh();
+            var detail = new ShellMesh();
+            void P(Color32 c, float z, float y, float length, float height, float width, float angle = 0, float x = 0, float bevel = .0025f)
+                => detail.Panel(c, new Vector3(x, y, z), new Vector3(width, height, length), bevel, new Vector3(angle, 0, 0));
+
+            // Twin split electromagnetic accelerator rails with glowing cyan core channel
+            body.Loft(Gunmetal,
+                (-.075f, .034f, -.042f, .030f),
+                (.180f, .048f, -.046f, .036f),
+                (.240f, .042f, -.036f, .032f));
+            P(SlideBlack, .475f, .038f, .47f, .020f, .046f, 0, 0, .004f);
+            P(SlideBlack, .475f, -.016f, .47f, .020f, .046f, 0, 0, .004f);
+            P(Chrome, .480f, .011f, .44f, .016f, .024f, 0, 0, .002f);
+            for (int i = 0; i < 6; i++)
+            {
+                float z = .26f + i * .065f;
+                P(ShellMesh.Mint, z, .011f, .034f, .022f, .038f, 0, 0, .002f);
+                P(Steel, z + .028f, .011f, .014f, .054f, .054f, 0, 0, .0025f);
+            }
+            // Emitter muzzle shroud
+            P(Gunmetal, .725f, .011f, .048f, .062f, .054f, 0, 0, .005f);
+            P(ShellMesh.Ice, .748f, .011f, .012f, .026f, .026f, 0, 0, .003f);
+
+            // Precision angled carbon stock + thumbhole strut
+            body.Loft(MatteBlack,
+                (-.390f, .016f, -.142f, .024f),
+                (-.220f, .032f, -.070f, .027f),
+                (-.075f, .028f, -.038f, .026f));
+            P(Steel, -.235f, .038f, .185f, .018f, .046f, 0, 0, .004f);
+            P(GripCharcoal, -.042f, -.112f, .058f, .158f, .044f, 20f, 0, .006f);
+            P(SlideBlack, -.155f, -.156f, .190f, .022f, .034f, -12f, 0, .004f);
+            P(SlideBlack, .049f, -.089f, .110f, .010f, .018f, 0, 0, .003f);
+            P(SlideBlack, .315f, -.058f, .060f, .052f, .036f, 20f, 0, .005f);
+
+            // Glowing plasma cooling fins along receiver flanks
+            for (int i = 0; i < 4; i++)
+                P(ShellMesh.Mint, .01f + i * .048f, .022f, .026f, .011f, .076f, -18f, 0, .0015f);
+
+            AddBeveledHoloSight(detail, Steel, SlideBlack, ShellMesh.Mint);
+
+            P(SlideBlack, .42f, .014f, .084f, .024f, .030f, 0, -.046f, .004f);
+            P(Chrome, .464f, .014f, .014f, .018f, .022f, 0, -.046f, .003f);
+
+            shell = body.Bake(root, "SunbeamShell");
+            trim = detail.Bake(shell, "SunbeamRotor");
+
+            // Glowing cyan energy cell magazine
+            var magMesh = new ShellMesh();
+            magMesh.Panel(Steel, new Vector3(0f, -.110f, .148f), new Vector3(.044f, .135f, .078f), .004f, new Vector3(-12f, 0, 0));
+            magMesh.Panel(ShellMesh.Mint, new Vector3(0f, -.115f, .148f), new Vector3(.048f, .085f, .016f), .0015f, new Vector3(-12f, 0, 0));
+            magMesh.Panel(SlideBlack, new Vector3(0f, -.180f, .132f), new Vector3(.050f, .020f, .084f), .003f, new Vector3(-12f, 0, 0));
+            mag = magMesh.Bake(shell, "SunbeamMag");
+
+            var boltMesh = new ShellMesh();
+            boltMesh.Panel(Chrome, new Vector3(.026f, .034f, .09f), new Vector3(.022f, .016f, .105f), .003f);
+            boltMesh.Panel(ShellMesh.Mint, new Vector3(-.044f, .038f, .055f), new Vector3(.034f, .012f, .020f), .002f);
+            bolt = boltMesh.Bake(shell, "SunbeamBolt");
+
+            var trigMesh = new ShellMesh();
+            trigMesh.Panel(ShellMesh.Mint, new Vector3(0f, -.016f, .002f), new Vector3(.009f, .034f, .009f), .0015f, new Vector3(12f, 0, 0));
+            trigger = trigMesh.Bake(shell, "SunbeamTrigger");
+            trigger.localPosition = new Vector3(0f, -.044f, .032f);
+            hammer = null;
+
+            handRig = TacticalHandBuilder.Build(HandStance.RifleGrip, "Sunbeam", shell);
+
+            AddLaserAndFlash(new ShellMesh(), new ShellMesh(), new ShellMesh(), shell, "Sunbeam",
+                new Vector3(-.046f, .014f, .464f), Vector3.forward * .755f,
+                ShellMesh.Ice, ShellMesh.Mint, out laser, out laserDot, out flash);
         }
     }
 }

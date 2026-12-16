@@ -57,6 +57,8 @@ namespace RealityStrike.Presentation
             }
         }
 
+        const string FlickPref = "training.flick_reload.v1";
+
         Vector3 floor, side, arFwd;
         Transform arWorldAnchor;
         bool placed, multiplayer;
@@ -67,6 +69,7 @@ namespace RealityStrike.Presentation
         Camera View => source.View;
         public TrainingRound Round => round;
         public bool Playing => phase == Phase.Playing && (lan || source.Playable);
+        bool FlickToReload => PlayerPrefs.GetInt(FlickPref, 1) != 0;
 
         public Vector3 TargetScreen
         {
@@ -114,6 +117,49 @@ namespace RealityStrike.Presentation
             if (lan && lan.State?.duel == true) { RecenterDuelTargets(); return; }
             tracker?.Recenter();
             hud?.Hint("View re-centered", Cyan, .75f);
+        }
+
+        public void RecenterGrip()
+        {
+            tracker?.RecenterGrip();
+            if (lan && lan.State?.duel == true) RecenterDuelTargets();
+            hud?.Hint("Grip re-centered", Cyan, .85f);
+        }
+
+        public void ResetTracking()
+        {
+            if (lan && lan.State?.duel == true)
+            {
+                if (source && source.Mode == CameraMode.Tracked) source.ResetTracking();
+                ReleaseShield();
+                return;
+            }
+            if (source && source.Mode == CameraMode.Tracked)
+            {
+                arWorldAnchor = null;
+                placed = false;
+                source.ResetTracking();
+                WaitForFeed();
+                return;
+            }
+            tracker?.Recenter();
+            if (phase == Phase.Paused) Resume();
+            hud?.Hint("Tracking reset", Cyan, .85f);
+        }
+
+        public void ToggleFlickReload()
+        {
+            bool next = !FlickToReload;
+            PlayerPrefs.SetInt(FlickPref, next ? 1 : 0);
+            PlayerPrefs.Save();
+            hud?.UpdatePauseToggles(next, !TrainingMenu.Muted);
+        }
+
+        public void ToggleSoundInRound()
+        {
+            TrainingMenu.Muted = !TrainingMenu.Muted;
+            if (blaster) blaster.Muted = TrainingMenu.Muted;
+            hud?.UpdatePauseToggles(FlickToReload, !TrainingMenu.Muted);
         }
 
         public void Configure(TrainingCamera cameraSource, RectTransform frame, RectTransform insets,
@@ -234,7 +280,10 @@ namespace RealityStrike.Presentation
         void CheckFeed()
         {
             CameraMode mode = source.Mode;
-            if (mode == CameraMode.TrackingLost || mode == CameraMode.Scanning) placed = false;
+            if (mode == CameraMode.Tracked && source.HasLiveAnchor && arWorldAnchor)
+                placed = true;
+            else if ((mode == CameraMode.TrackingLost || mode == CameraMode.Scanning) && !source.HasLiveAnchor)
+                placed = false;
             if (source.Playable && (mode != CameraMode.Tracked || placed))
             {
                 BeginPlay();
@@ -465,8 +514,11 @@ namespace RealityStrike.Presentation
 
             Quaternion qWorld = Quaternion.identity;
             bool hasLook = tracker != null && tracker.TryReadLook(out qWorld);
+            if (hasLook && FlickToReload && tracker.ConsumeFlickReload() && !round.Reloading && round.Ammo < config.Rules.MagazineSize)
+                Reload();
             if (blaster)
             {
+                blaster.SetEnvironmentLight(source.LightBrightness, source.LightTint);
                 if (source.Mode == CameraMode.Tracked && View)
                 {
                     var vr = View.transform.rotation;
@@ -665,6 +717,7 @@ namespace RealityStrike.Presentation
             bool hit = hitDrone != null && round.HitTarget();
             blaster.Shot(hit, hit);
             shotSpread = Mathf.Min(1f, shotSpread + .42f);
+            SpawnSoloShotVisuals(point, hit ? hitDrone : null);
             if (hit)
             {
                 hitDrone.Alive = false;
@@ -683,6 +736,27 @@ namespace RealityStrike.Presentation
             }
             Trace(hit ? "hit" : "miss");
             Render();
+        }
+
+        void SpawnSoloShotVisuals(Vector2 point, SoloDrone hitDrone)
+        {
+            if (!blaster || !View) return;
+            Vector3 muzzle = blaster.MuzzleWorldPosition;
+            Ray aimRay = View.ScreenPointToRay(point);
+            if (hitDrone != null && hitDrone.View3D)
+            {
+                Vector3 center = hitDrone.View3D.transform.position;
+                float dist = Mathf.Max(.45f, Vector3.Dot(center - aimRay.origin, aimRay.direction));
+                Vector3 hitPt = Vector3.Lerp(center, aimRay.GetPoint(dist), .45f);
+                ImpactMarker.SpawnShotVisuals(View, muzzle, hitPt, -aimRay.direction, ImpactKind.DroneHit, true);
+                return;
+            }
+            if (source && source.TryGetWorldRayHit(point, out var arHit, out var arNorm))
+            {
+                ImpactMarker.SpawnShotVisuals(View, muzzle, arHit, arNorm, ImpactKind.Surface, true);
+                return;
+            }
+            ImpactMarker.SpawnShotVisuals(View, muzzle, aimRay.GetPoint(10f), -aimRay.direction, ImpactKind.Surface, false);
         }
 
         public void Reload()
@@ -725,8 +799,8 @@ namespace RealityStrike.Presentation
             for (int i = 0; i < soloDrones.Count; i++)
                 if (soloDrones[i].View3D) soloDrones[i].View3D.gameObject.SetActive(false);
             hud.HideAllIndicators();
-            hud.Dialog("PAUSED", "Your timer is stopped. Resume when the area is clear.",
-                "RESUME", Resume, "RESTART", Restart);
+            hud.PauseDialog("PAUSED", "Your timer is stopped. Resume when the area is clear.",
+                "RESUME", Resume, "RESTART", Restart, FlickToReload, !TrainingMenu.Muted);
             Trace("paused");
         }
 

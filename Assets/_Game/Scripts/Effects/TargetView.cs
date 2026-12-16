@@ -145,87 +145,90 @@ namespace RealityStrike.Effects
                 var view = root.AddComponent<TargetView>();
                 var chassis = new ShellMesh();
 
-                var gunDark = new Color32(34, 38, 46, 74);
-                var carbon = new Color32(22, 24, 29, 0); // Smooth matte carbon fiber (not desert camo alpha band!)
-                var armor = new Color32(62, 68, 78, 74);
-                var copperAccent = new Color32(196, 122, 70, 210);
-                var redEyeCore = new Color32(255, 68, 52, 255);
+                var gunDark = new Color32(26, 30, 38, 74);
+                var carbon = new Color32(18, 20, 25, 0);
+                var armor = new Color32(48, 54, 64, 74);
+                var titanium = new Color32(84, 92, 106, 74);
+                var copperAccent = new Color32(186, 112, 62, 210);
+                var redEyeCore = new Color32(255, 64, 48, 255);
                 var redEyeRing = new Color32(255, 22, 18, 255);
-                var flashGold = new Color32(255, 198, 86, 255);
-                var flashOrange = new Color32(255, 108, 32, 255);
+                var flashGold = new Color32(255, 206, 98, 255);
+                var flashOrange = new Color32(255, 112, 34, 255);
 
-                // Central armored fuselage
+                // Sleek angular stealth fuselage + tapered nose & tail fins
                 chassis.Loft(gunDark,
-                    (-.105f, .052f, -.042f, .058f),
-                    (-.055f, .064f, -.054f, .084f),
-                    (.055f, .064f, -.054f, .084f),
-                    (.115f, .048f, -.044f, .054f));
-                // Upper sensor canopy & rear fin
-                chassis.Panel(armor, new Vector3(0f, .064f, .005f), new Vector3(.126f, .024f, .135f), .006f);
-                chassis.Panel(carbon, new Vector3(0f, -.056f, .012f), new Vector3(.086f, .026f, .102f), .005f);
-                chassis.Panel(copperAccent, new Vector3(0f, .078f, -.018f), new Vector3(.058f, .012f, .064f), .002f);
-                // Side micro-thruster pods
+                    (-.122f, .042f, -.032f, .048f),
+                    (-.068f, .062f, -.050f, .082f),
+                    (.055f, .064f, -.052f, .086f),
+                    (.126f, .044f, -.036f, .052f));
+                // Beveled carbon upper cowl + recessed titanium vents + ventral sensor pod
+                chassis.Panel(armor, new Vector3(0f, .062f, .006f), new Vector3(.118f, .022f, .148f), .006f);
+                chassis.Panel(carbon, new Vector3(0f, -.052f, .008f), new Vector3(.082f, .024f, .112f), .005f);
+                chassis.Panel(titanium, new Vector3(0f, .074f, -.016f), new Vector3(.052f, .010f, .072f), .002f);
+                chassis.Panel(copperAccent, new Vector3(0f, .079f, .012f), new Vector3(.032f, .006f, .036f), .0015f);
+                // Side micro-intake nacelles
                 for (int s = -1; s <= 1; s += 2)
                 {
-                    chassis.Panel(armor, new Vector3(s * .094f, .008f, -.015f), new Vector3(.032f, .042f, .088f), .005f);
-                    chassis.Panel(copperAccent, new Vector3(s * .108f, .008f, -.02f), new Vector3(.008f, .018f, .048f), .001f);
+                    chassis.Panel(armor, new Vector3(s * .092f, .008f, -.010f), new Vector3(.028f, .036f, .096f), .005f);
+                    chassis.Panel(titanium, new Vector3(s * .106f, .008f, -.014f), new Vector3(.006f, .016f, .052f), .001f);
                 }
 
-                // 4 swept carbon arms extending to motor pods at (±0.23, ±0.03, ±0.16)
+                // 4 slim swept carbon arms extending to brushless motor bells
                 Vector3[] pods =
                 {
-                    new(-.235f, .032f, .125f),
-                    new(.235f, .032f, .125f),
-                    new(-.220f, .022f, -.135f),
-                    new(.220f, .022f, -.135f)
+                    new(-.255f, .034f, .132f),
+                    new(.255f, .034f, .132f),
+                    new(-.238f, .024f, -.142f),
+                    new(.238f, .024f, -.142f)
                 };
                 foreach (var pod in pods)
                 {
-                    Vector3 anchor = new Vector3(Mathf.Sign(pod.x) * .065f, .010f, Mathf.Sign(pod.z) * .045f);
+                    Vector3 anchor = new Vector3(Mathf.Sign(pod.x) * .068f, .012f, Mathf.Sign(pod.z) * .048f);
                     chassis.TubeElliptic(carbon, new[] { anchor, Vector3.Lerp(anchor, pod, .5f), pod },
-                        new[] { new Vector2(.022f, .014f), new Vector2(.018f, .012f), new Vector2(.016f, .012f) },
+                        new[] { new Vector2(.017f, .011f), new Vector2(.014f, .009f), new Vector2(.013f, .009f) },
                         Vector3.up, 8);
-                    // Brushless motor cylinder
-                    var motorMesh = new Vector3(pod.x, pod.y, pod.z);
-                    chassis.Panel(gunDark, motorMesh + Vector3.up * .018f, new Vector3(.048f, .042f, .048f), .010f);
-                    chassis.Panel(copperAccent, motorMesh + Vector3.up * .036f, new Vector3(.040f, .010f, .040f), .006f);
+                    chassis.Panel(gunDark, pod + Vector3.up * .014f, new Vector3(.040f, .032f, .040f), .009f);
+                    chassis.Panel(titanium, pod + Vector3.up * .030f, new Vector3(.032f, .008f, .032f), .005f);
                 }
                 view.disc = chassis.Bake(root.transform, "OrbitFace");
 
-                // Glowing red optical eye + sensor lens bezel (faces -Z toward player!)
+                // Glowing red central optical gimbal eye + twin micro tracking LEDs (faces -Z toward player)
                 var eyeMesh = new ShellMesh();
-                eyeMesh.Ring(gunDark, .038f, .054f, -.126f, -.092f, .005f, 0, 360, 20);
-                eyeMesh.Ring(redEyeRing, .020f, .039f, -.132f, -.116f, .002f, 0, 360, 20);
-                eyeMesh.Ring(redEyeCore, 0f, .022f, -.135f, -.122f, .002f, 0, 360, 16);
-                // Side status lights on front arms
-                eyeMesh.Panel(redEyeRing, new Vector3(-.235f, .008f, .105f), new Vector3(.018f, .010f, .010f), .002f);
-                eyeMesh.Panel(redEyeRing, new Vector3(.235f, .008f, .105f), new Vector3(.018f, .010f, .010f), .002f);
+                eyeMesh.Ring(gunDark, .034f, .052f, -.134f, -.096f, .005f, 0, 360, 24);
+                eyeMesh.Ring(titanium, .042f, .050f, -.136f, -.126f, .002f, 0, 360, 24);
+                eyeMesh.Ring(redEyeRing, .018f, .034f, -.138f, -.122f, .002f, 0, 360, 20);
+                eyeMesh.Ring(redEyeCore, 0f, .019f, -.140f, -.126f, .002f, 0, 360, 16);
+                eyeMesh.Panel(redEyeRing, new Vector3(-.255f, .010f, .118f), new Vector3(.014f, .007f, .007f), .0015f);
+                eyeMesh.Panel(redEyeRing, new Vector3(.255f, .010f, .118f), new Vector3(.014f, .007f, .007f), .0015f);
                 view.halo = eyeMesh.Bake(root.transform, "OrbitHalo");
 
-                // 4 spinning rotor blades (separate transforms so each spins around Y!) + horizontal orange shroud rings
+                // 4 realistic swept rotor assemblies + subtle dark motion-blur prop rings (no orange toy donuts!)
                 view.rotors = new Transform[4];
                 for (int i = 0; i < 4; i++)
                 {
                     var rotorMesh = new ShellMesh();
-                    rotorMesh.Panel(carbon, Vector3.zero, new Vector3(.215f, .005f, .022f), .0015f);
-                    rotorMesh.Panel(carbon, Vector3.zero, new Vector3(.022f, .005f, .215f), .0015f);
+                    rotorMesh.Panel(titanium, Vector3.zero, new Vector3(.024f, .008f, .024f), .003f);
+                    rotorMesh.Panel(carbon, new Vector3(.062f, 0f, .004f), new Vector3(.122f, .003f, .017f), .001f, new Vector3(6f, 0f, 0f));
+                    rotorMesh.Panel(carbon, new Vector3(-.062f, 0f, -.004f), new Vector3(.122f, .003f, .017f), .001f, new Vector3(-6f, 0f, 0f));
+                    rotorMesh.Panel(armor, new Vector3(.112f, 0f, .004f), new Vector3(.022f, .003f, .015f), .001f);
+                    rotorMesh.Panel(armor, new Vector3(-.112f, 0f, -.004f), new Vector3(.022f, .003f, .015f), .001f);
                     var rt = rotorMesh.Bake(view.disc, "OrbitRotor" + i);
-                    rt.localPosition = pods[i] + Vector3.up * .048f;
+                    rt.localPosition = pods[i] + Vector3.up * .038f;
                     view.rotors[i] = rt;
 
                     var guardMesh = new ShellMesh();
-                    guardMesh.Ring(new Color32(255, 132, 52, 255), .104f, .118f, -.005f, .005f, .0015f, 0, 360, 20);
+                    guardMesh.Ring(new Color32(58, 64, 74, 74), .118f, .126f, -.0025f, .0025f, .001f, 0, 360, 24);
                     var gt = guardMesh.Bake(view.disc, "OrbitGuard" + i);
-                    gt.localPosition = pods[i] + Vector3.up * .048f;
+                    gt.localPosition = pods[i] + Vector3.up * .038f;
                     gt.localRotation = Quaternion.Euler(90f, 0f, 0f);
                 }
 
-                // Fiery orange shockwave ring + radial hit sparks (matches 12.00s frame of reference video!)
+                // Sharp fiery orange/gold shockwave ring + radial hit sparks
                 var sparks = new ShellMesh();
                 sparks.Ring(flashOrange, .145f, .185f, -.016f, .016f, .006f, 0, 360, 28);
                 sparks.Ring(flashGold, .158f, .172f, -.020f, .020f, .003f, 0, 360, 24);
-                sparks.Sectors(8, flashGold, .195f, .275f, -.014f, .014f, 0, 6);
-                sparks.Sectors(6, flashOrange, .065f, .135f, -.024f, .024f, 22, 8);
+                sparks.Sectors(8, flashGold, .195f, .285f, -.014f, .014f, 0, 5);
+                sparks.Sectors(6, flashOrange, .065f, .135f, -.024f, .024f, 22, 7);
                 view.burst = sparks.Bake(root.transform, "OrbitBurst");
                 view.burst.gameObject.SetActive(false);
 

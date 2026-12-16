@@ -187,7 +187,7 @@ PlayerSettings:
   buildNumber:
     Standalone: 0
     VisionOS: 0
-    iPhone: 0
+    iPhone: 7
     tvOS: 0
   overrideDefaultApplicationIdentifier: 1
   AndroidBundleVersionCode: 7
@@ -619,7 +619,7 @@ PlayerSettings:
   logObjCUncaughtExceptions: 1
   enableCrashReportAPI: 0
   cameraUsageDescription: The rear camera displays the play area and places virtual game objects.
-  locationUsageDescription: 
+  locationUsageDescription: Optional local GPS positioning tracks outdoor arena movement without storing location history.
   microphoneUsageDescription: 
   bluetoothUsageDescription: 
   macOSTargetOSVersion: 12.0
@@ -1001,11 +1001,11 @@ PlayerSettings:
   activeInputHandler: 1
   windowsGamepadBackendHint: 0
   enableDirectStorage: 0
-  cloudProjectId: 
+  cloudProjectId: 6a102214-ea3d-4aef-85fd-19b7bab4c16f
   framebufferDepthMemorylessMode: 0
   qualitySettingsNames: []
-  projectName: RealityStrike
-  organizationId: 
+  projectName: RealityStrike 2026-12-16_15-39-58
+  organizationId: hksuthar24
   cloudEnabled: 0
   legacyClampBlendShapeWeights: 0
   hmiLoadingImage: {fileID: 0}

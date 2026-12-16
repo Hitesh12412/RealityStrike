@@ -137,6 +137,29 @@ namespace RealityStrike.Tests
         }
 
         [Test]
+        public void DuelMissNeverSelectsTheFirstRival()
+        {
+            var room = new RoomRules("123456", 2, true);
+            room.Admit(0, RoomRules.Protocol, "Host", "123456");
+            room.Admit(1, RoomRules.Protocol, "Guest", "123456");
+            room.Ready(0, 0, true);
+            room.Ready(1, 0, true);
+            room.Start(0);
+            room.Align(0, 0, true, 0);
+            room.Align(1, 0, true, 0);
+            room.Advance(3);
+
+            // Even a valid zone is a miss without a distinct identified rival.
+            Assert.IsTrue(room.Play(0, 0, 1, 0, 1, 500, 500, 4));
+            Assert.IsTrue(room.Play(0, 0, 2, 0, 1, 500, 500, 5, 0));
+            Assert.IsTrue(room.Play(0, 0, 3, 0, 1, 500, 500, 6, 7));
+            Assert.AreEqual(27, room.State.seats[0].ammo);
+            Assert.AreEqual(0, room.State.seats[0].score);
+            Assert.AreEqual(100, room.State.seats[1].health);
+            Assert.IsNull(room.State.lastHit);
+        }
+
+        [Test]
         public void BodyHitboxZonesReturnExactDamage()
         {
             Assert.IsTrue(BodyHitbox.EvaluateMeters(0f, 0.47f, out var p, out int d, out var l));

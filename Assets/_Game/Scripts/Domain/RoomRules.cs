@@ -55,7 +55,7 @@ namespace RealityStrike.Domain
 
     public sealed class RoomRules
     {
-        public const string Protocol = "RS-5.0";
+        public const string Protocol = "RS-6.0";
         public const int Duration=60;
         readonly string invite;
         double timeLeft=Duration;
@@ -240,9 +240,9 @@ namespace RealityStrike.Domain
             seat.ammo--;
             if (State.duel)
             {
-                var rival=target==ulong.MaxValue
-                    ? State.seats.FirstOrDefault(s=>s.id!=sender && s.health>0)
-                    : State.seats.FirstOrDefault(s=>s.id==target && s.id!=sender);
+                // A missing/ambiguous camera observation is always a miss, even at screen centre.
+                var rival=target==ulong.MaxValue ? null :
+                    State.seats.FirstOrDefault(s=>s.id==target && s.id!=sender);
                 if (seat.aligned && rival!=null && rival.aligned && rival.health>0 &&
                     BodyHitbox.EvaluateNormalized(x,y,out var zone,out int dmg,out var zoneLabel))
                 {

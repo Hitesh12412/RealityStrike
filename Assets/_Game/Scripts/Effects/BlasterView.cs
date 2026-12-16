@@ -11,6 +11,9 @@ namespace RealityStrike.Effects
         static readonly int FlashPosId = Shader.PropertyToID("_FlashPosVS");
         static readonly int FlashColorId = Shader.PropertyToID("_FlashColor");
         static readonly int FlashPowerId = Shader.PropertyToID("_FlashPower");
+        static readonly int EnvLightId = Shader.PropertyToID("_EnvLight");
+        static Mesh casingMesh;
+        static Material casingMat;
 
         [SerializeField] Transform shell = null;
         [SerializeField] Transform flash = null;
@@ -23,6 +26,10 @@ namespace RealityStrike.Effects
         [SerializeField] Transform trigger = null;
         [SerializeField] int style;
         [SerializeField] float interval = .2f;
+        Transform barrel;
+        Vector4 envLight = new Vector4(1f, 1f, 1f, 1f);
+
+        public Vector3 MuzzleWorldPosition => flash ? flash.position : (shell ? shell.TransformPoint(new Vector3(0f, .04f, .45f)) : transform.position);
 
         public int Style => style;
         public float Interval => interval;
@@ -55,7 +62,7 @@ namespace RealityStrike.Effects
         float recoilZ, recoilPitch, recoilYaw, recoilRoll, recoilX, recoilY;
         float velZ, velPitch, velYaw, velRoll, velX, velY;
         float slideZ, slideVel;
-        Vector2 lookSway, lookVel;
+        Vector2 lookSway, lookVel, turnRate;
         float laserLength = 7f;
         bool laserLocked;
         bool emptyLocked;
@@ -93,6 +100,7 @@ namespace RealityStrike.Effects
                 magRestPos = mag.localPosition;
                 magRestRot = mag.localRotation;
             }
+            if (shell) barrel = shell.Find("ViperBarrel");
         }
 
         void OnDestroy()
@@ -114,6 +122,7 @@ namespace RealityStrike.Effects
             aiming = false;
             aimBlend = 0f;
             if (handRig) handRig.SetVisible(true);
+            litRenderers = GetComponentsInChildren<Renderer>(true);
             PositionModel();
         }
 
@@ -139,7 +148,7 @@ namespace RealityStrike.Effects
             recoilX = recoilY = recoilZ = recoilPitch = recoilYaw = recoilRoll = 0f;
             velX = velY = velZ = velPitch = velYaw = velRoll = 0f;
             slideZ = slideVel = 0f;
-            lookSway = lookVel = Vector2.zero;
+            lookSway = lookVel = turnRate = Vector2.zero;
             if (flash) flash.gameObject.SetActive(false);
             if (mag) { mag.localPosition = magRestPos; mag.localRotation = magRestRot; }
             if (bolt) bolt.localPosition = Vector3.zero;
@@ -153,8 +162,12 @@ namespace RealityStrike.Effects
         public void ApplyLookDelta(Vector2 angularVelocity)
         {
             if (showcase) return;
-            var clamped = Vector2.ClampMagnitude(angularVelocity, 260f);
-            lookVel += clamped * (IsPistol ? .00042f : .00032f);
+            turnRate = Vector2.ClampMagnitude(angularVelocity, 260f);
+        }
+
+        public void SetEnvironmentLight(float brightness, Color tint)
+        {
+            envLight = new Vector4(tint.r, tint.g, tint.b, Mathf.Clamp(brightness, .45f, 1.35f));
         }
 
         public void SetLaserDistance(float worldMeters, bool lockedOn)
@@ -193,6 +206,7 @@ namespace RealityStrike.Effects
 
             // Violent reciprocating slide / bolt impulse
             slideVel -= IsPistol ? 4.4f : 3.1f;
+            if (!showcase && style != 0 && shell && view) SpawnBrassCasing();
 
             if (Muted || !speaker || !speaker.isActiveAndEnabled) return;
             speaker.pitch = 1f + .03f * sway;
@@ -204,12 +218,15 @@ namespace RealityStrike.Effects
         {
             aiming = false;
             if (!Muted && speaker && speaker.isActiveAndEnabled)
+            {
+                speaker.pitch = 1f;
                 speaker.PlayOneShot(charge, .82f);
+            }
         }
 
         void LateUpdate()
         {
-            float dt = Mathf.Min(Time.deltaTime, .05f);
+            float dt = Mathf.Min(Time.deltaTime, .10f);
             bool reloading = ReloadProgress >= 0f && ReloadProgress < 1f;
             float targetAim = (aiming && !reloading && !showcase) ? 1f : 0f;
             aimBlend = Mathf.MoveTowards(aimBlend, targetAim, dt * (IsPistol ? 9.8f : 8.5f));
@@ -238,14 +255,17 @@ namespace RealityStrike.Effects
 
             // Reciprocating slide spring with empty-mag slide-lock target
             float slideLockTarget = (emptyLocked && !reloading && !showcase) ? (IsPistol ? -.074f : -.060f) : 0f;
-            float slideAccel = -580f * (slideZ - slideLockTarget) - 24f * slideVel;
-            slideVel += slideAccel * dt;
-            slideZ = Mathf.Clamp(slideZ + slideVel * dt, IsPistol ? -.098f : -.086f, .006f);
+            slideZ -= slideLockTarget;
+            StepSpring(ref slideZ, ref slideVel, 620f, 32f, dt);
+            slideZ = Mathf.Clamp(slideZ + slideLockTarget, IsPistol ? -.098f : -.086f, .002f);
 
-            // Phone-turn inertia & lag
-            lookVel -= (lookSway * 95f + lookVel * 13.5f) * dt;
-            lookSway += lookVel * dt;
-            lookSway = Vector2.ClampMagnitude(lookSway, IsPistol ? .068f : .052f);
+            // Drive a damped offset from angular speed, independently of render rate.
+            Vector2 swayTarget = turnRate * (IsPistol ? .000105f : .000085f);
+            turnRate = Vector2.zero;
+            lookSway -= swayTarget;
+            StepSpring(ref lookSway.x, ref lookVel.x, 165f, 20f, dt);
+            StepSpring(ref lookSway.y, ref lookVel.y, 165f, 20f, dt);
+            lookSway += swayTarget;
 
             float recovery = style == 3 ? .17f : style == 1 ? .14f : style == 2 ? .28f : .20f;
             float t = Mathf.Clamp01(shotAge / recovery);
@@ -254,25 +274,16 @@ namespace RealityStrike.Effects
 
             float equip = 1f - Mathf.SmoothStep(0f, 1f, equipAge / .32f);
 
-            // 6-stage tactical canted reload choreography matching reference video (5.10s -> 7.10s)
+            // Time the contacts against the round clock. Keep the part on a straight
+            // path until clear, then let the support wrist sweep it out and back.
             float r = reloading ? Mathf.Clamp01(ReloadProgress) : 0f;
-            float cantIn = reloading ? SmoothBand(r, 0.00f, 0.16f, 0.86f, 1.00f) : 0f;
-            float magDrop = 0f;
-            float magCarry = 0f;
-            if (reloading)
-            {
-                if (r >= 0.14f && r < 0.42f)
-                    magDrop = Mathf.SmoothStep(0f, 1f, (r - 0.14f) / 0.28f);
-                else if (r >= 0.42f && r < 0.72f)
-                {
-                    magDrop = 1f - Mathf.SmoothStep(0f, 1f, (r - 0.42f) / 0.30f);
-                    magCarry = 1f - Mathf.SmoothStep(0.75f, 1f, (r - 0.42f) / 0.30f);
-                }
-            }
-            float magSeatBump = reloading && r >= 0.69f && r <= 0.81f
-                ? Mathf.Sin((r - 0.69f) / 0.12f * Mathf.PI) : 0f;
-            float slideRack = reloading && r >= 0.81f && r <= 0.94f
-                ? Mathf.Sin((r - 0.81f) / 0.13f * Mathf.PI) : 0f;
+            float cantIn = SmoothBand(r, 0f, .18f, .83f, 1f);
+            float magDrop = SmoothBand(r, .14f, .40f, .46f, .70f);
+            float magCarry = SmoothBand(r, .40f, .46f, .51f, .70f);
+            float magSeatBump = SmoothBand(r, .66f, .705f, .707f, .78f);
+            float slideRack = SmoothBand(r, .81f, .885f, .888f, .94f);
+            float draw = SmoothBand(r, .15f, .36f, .43f, .61f);
+            float present = SmoothBand(r, .38f, .58f, .70f, .82f);
 
             float swayScale = Mathf.Lerp(1f, .22f, ads);
             float idleX = .0038f * Mathf.Cos(Time.time * 1.45f) * swayScale;
@@ -292,13 +303,15 @@ namespace RealityStrike.Effects
             float swayTiltRoll = -lookSway.x * 310f * swayScale;
             float swayTiltPitch = lookSway.y * 145f * swayScale;
 
-            // Pistol cants cleanly sideways/upward so slide serrations, copper barrel, magwell & left-hand mag insert are framed in view!
-            float cantRoll = IsPistol ? 34f * cantIn : -38f * cantIn;
-            float cantYaw = IsPistol ? -32f * cantIn : 16f * cantIn;
-            float cantPitch = IsPistol ? -12f * cantIn : -16f * cantIn;
+            // The dominant wrist raises the assembly for the handoff, with a softer
+            // counter-rotation as the off hand returns. Keep camera and reticle stable.
+            float cantRoll = IsPistol ? -26f * cantIn + 15f * draw - 8f * present : -43f * cantIn + 6f * draw;
+            float cantYaw = IsPistol ? -38f * cantIn + 10f * draw : 20f * cantIn + 6f * present;
+            float cantPitch = IsPistol ? -9f * cantIn + 6f * draw : -13f * cantIn + 4f * draw;
             Vector3 cantShift = IsPistol
-                ? new Vector3(-.022f * cantIn, .072f * cantIn + .022f * magSeatBump, -.042f * cantIn)
-                : new Vector3(-.028f * cantIn, -.045f * cantIn + .018f * magSeatBump, -.042f * slideRack);
+                ? new Vector3(.039f * cantIn, .039f * cantIn - .042f * draw + .046f * present, .069f * cantIn)
+                : new Vector3(-.057f * cantIn, .02f * cantIn - .032f * draw, .073f * cantIn);
+            cantShift += new Vector3(0, .013f * magSeatBump, -.012f * slideRack);
 
             // Strictly animate under shell — never touch tracked Camera.main rotation.
             shell.localPosition = basePos + cantShift + new Vector3(
@@ -307,24 +320,31 @@ namespace RealityStrike.Effects
                 recoilZ - (IsPistol ? .058f : .044f) * snap - .036f * slideRack);
 
             shell.localRotation = Quaternion.Euler(
-                baseEuler.x + recoilPitch - (IsPistol ? 11f : 7f) * snap + cantPitch + 8f * magSeatBump - 9f * slideRack + 24f * equip + swayTiltPitch,
+                baseEuler.x + recoilPitch - (IsPistol ? 11f : 7f) * snap + cantPitch - 3.5f * magSeatBump + 4f * slideRack + 24f * equip + swayTiltPitch,
                 baseEuler.y + recoilYaw + sway * snap * 2.2f + cantYaw + swayTiltYaw,
                 baseEuler.z + recoilRoll + sway * snap * 4.2f + cantRoll + swayTiltRoll);
 
             // Magazine slides cleanly downward-left out of the grip & returns on reload
             if (mag)
             {
-                Vector3 dropVec = IsPistol ? new Vector3(-.018f, -.29f, -.11f) : new Vector3(.012f, -.24f, -.025f);
-                mag.localPosition = magRestPos + dropVec * magDrop;
-                mag.localRotation = magRestRot * Quaternion.Euler(14f * magDrop, 0f, (IsPistol ? -10f : -8f) * magDrop);
+                float clear = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.32f, 1f, magDrop));
+                Vector3 dropVec = IsPistol ? new Vector3(0f, -.234f, -.086f) : new Vector3(0f, -.24f, .021f);
+                Vector3 handoff = new Vector3(-.055f - .105f * magCarry, -.048f, .024f) * clear;
+                mag.localPosition = magRestPos + dropVec * magDrop + handoff;
+                mag.localRotation = magRestRot * Quaternion.Euler(12f * clear, -10f * clear, -8f * clear);
             }
 
-            // Reciprocating slide / bolt (combines shot spring blowback, empty lock, and reload rack)
+            // Reciprocating slide / bolt + tilting barrel on Viper 2011
             if (bolt)
             {
                 float blowback = shotAge < .09f ? Mathf.Sin(shotAge / .09f * Mathf.PI) * (IsPistol ? .078f : .074f) : 0f;
                 float zOffset = Mathf.Min(slideZ, -blowback) - slideRack * (IsPistol ? .086f : .082f);
                 bolt.localPosition = new Vector3(0f, 0f, zOffset);
+                if (barrel)
+                {
+                    float tilt = Mathf.Clamp(-zOffset * 48f, 0f, 4.2f);
+                    barrel.localRotation = Quaternion.Euler(-tilt, 0f, 0f);
+                }
             }
 
             // Skeletonized copper hammer snaps back on shot/empty lock
@@ -347,7 +367,7 @@ namespace RealityStrike.Effects
             if (handRig)
             {
                 handRig.SetVisible(!showcase);
-                if (!showcase) handRig.Step(dt, ads, reloading, r, cantIn, magDrop, magCarry, slideRack, lookSway);
+                if (!showcase) handRig.Step(dt, ads, reloading, r, cantIn, magDrop, magCarry, slideRack, lookSway, mag, bolt);
             }
 
             // Green tactical laser beam + target dot
@@ -376,12 +396,13 @@ namespace RealityStrike.Effects
             if (laserDot && !showLaser && laserDot.gameObject.activeSelf) laserDot.gameObject.SetActive(false);
 
             // Multi-lobe muzzle flash + dynamic gold/cyan flash lighting washing across both gloved hands & slide!
-            float flashDur = .115f;
+            float flashDur = .072f;
             bool glowing = shotAge < flashDur;
             if (flash && flash.gameObject.activeSelf != glowing) flash.gameObject.SetActive(glowing);
             if (glowing && flash)
             {
                 float k = 1f - shotAge / flashDur;
+                k *= .75f + .25f * k;
                 flash.localScale = Vector3.one * (k * Mathf.Lerp(IsPistol ? 1.38f : 1.22f, .86f, ads));
                 flash.localRotation = Quaternion.Euler(0f, 0f, shotAge * 240f + sway * 25f);
                 PushFlashLight(k * k * (showcase ? .45f : 1.85f));
@@ -405,9 +426,78 @@ namespace RealityStrike.Effects
             flashBlock.SetVector(FlashPosId, flashPosVS);
             flashBlock.SetColor(FlashColorId, col);
             flashBlock.SetFloat(FlashPowerId, power);
+            flashBlock.SetVector(EnvLightId, envLight);
             for (int i = 0; i < litRenderers.Length; i++)
             {
                 if (litRenderers[i]) litRenderers[i].SetPropertyBlock(flashBlock);
+            }
+        }
+
+        void SpawnBrassCasing()
+        {
+            if (!casingMat)
+            {
+                var shader = Shader.Find("RealityStrike/StudioShell") ?? Shader.Find("Universal Render Pipeline/Unlit");
+                casingMat = new Material(shader);
+            }
+            if (!casingMesh)
+            {
+                casingMesh = new Mesh { name = "BrassCasing" };
+                float r = .0045f, l = .018f;
+                Vector3[] v = {
+                    new(-r,-r,-l), new(r,-r,-l), new(r,r,-l), new(-r,r,-l),
+                    new(-r,-r, l), new(r,-r, l), new(r,r, l), new(-r,r, l)
+                };
+                int[] t = {
+                    0,2,1, 0,3,2, 4,5,6, 4,6,7, 0,1,5, 0,5,4,
+                    1,2,6, 1,6,5, 2,3,7, 2,7,6, 3,0,4, 3,4,7
+                };
+                var cols = new Color32[8];
+                for (int i = 0; i < 8; i++) cols[i] = new Color32(218, 178, 86, 210);
+                casingMesh.SetVertices(v);
+                casingMesh.SetColors(cols);
+                casingMesh.SetTriangles(t, 0);
+                casingMesh.RecalculateNormals();
+            }
+            Vector3 portLocal = IsPistol ? new Vector3(.026f, .072f, .055f) : new Vector3(.036f, .034f, .085f);
+            Vector3 worldPos = shell.TransformPoint(portLocal);
+            var go = new GameObject("BrassCasing");
+            go.transform.SetPositionAndRotation(worldPos, shell.rotation);
+            float scale = transform.lossyScale.x;
+            go.transform.localScale = Vector3.one * Mathf.Clamp(scale, .35f, 1.5f);
+            var mf = go.AddComponent<MeshFilter>();
+            var mr = go.AddComponent<MeshRenderer>();
+            mf.sharedMesh = casingMesh;
+            mr.sharedMaterial = casingMat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            var casing = go.AddComponent<EjectedCasing>();
+            Vector3 vel = view.transform.right * Random.Range(.75f, 1.25f)
+                + view.transform.up * Random.Range(.85f, 1.35f)
+                - view.transform.forward * Random.Range(.15f, .45f);
+            casing.Launch(vel);
+        }
+
+        sealed class EjectedCasing : MonoBehaviour
+        {
+            Vector3 velocity;
+            Vector3 spin;
+            float age;
+
+            public void Launch(Vector3 vel)
+            {
+                velocity = vel;
+                spin = new Vector3(Random.Range(-720f, 720f), Random.Range(-720f, 720f), Random.Range(-720f, 720f));
+            }
+
+            void Update()
+            {
+                float dt = Time.deltaTime;
+                age += dt;
+                if (age >= .48f) { Destroy(gameObject); return; }
+                transform.position += velocity * dt + .5f * Physics.gravity * (dt * dt);
+                velocity += Physics.gravity * dt;
+                transform.Rotate(spin * dt, Space.Self);
             }
         }
 
@@ -421,21 +511,25 @@ namespace RealityStrike.Effects
 
         static void StepSpring(ref float value, ref float velocity, float stiffness, float damping, float dt)
         {
-            float accel = -stiffness * value - damping * velocity;
-            velocity += accel * dt;
-            value += velocity * dt;
+            int steps = Mathf.Max(1, Mathf.CeilToInt(dt * 120f));
+            float step = dt / steps;
+            for (int i = 0; i < steps; i++)
+            {
+                velocity -= (stiffness * value + damping * velocity) * step;
+                value += velocity * step;
+            }
         }
 
         void PositionModel(float ads = 0f)
         {
             float distance = Mathf.Max(.35f, 1.45f * view.nearClipPlane);
             float vx = IsPistol ? Mathf.Lerp(.565f, .50f, ads) : Mathf.Lerp(.640f, .50f, ads);
-            float vy = IsPistol ? Mathf.Lerp(.305f, .484f, ads) : Mathf.Lerp(.185f, .50f, ads);
+            float vy = IsPistol ? Mathf.Lerp(.328f, .51f, ads) : Mathf.Lerp(.185f, .50f, ads);
             float zDist = IsPistol ? Mathf.Lerp(distance * .82f, distance * .64f, ads) : Mathf.Lerp(distance * .88f, distance * .58f, ads);
             var point = view.ViewportToWorldPoint(new Vector3(vx, vy, zDist));
             transform.localPosition = view.transform.InverseTransformPoint(point);
             float height = 2f * distance / Mathf.Max(.1f, Mathf.Abs(view.projectionMatrix.m11));
-            float sizeBoost = IsPistol ? Mathf.Lerp(1.52f, 1.48f, ads) : Mathf.Lerp(1.42f, 1.36f, ads);
+            float sizeBoost = IsPistol ? Mathf.Lerp(1.35f, 1.40f, ads) : Mathf.Lerp(1.42f, 1.36f, ads);
             transform.localScale = Vector3.one * (height * sizeBoost);
         }
 

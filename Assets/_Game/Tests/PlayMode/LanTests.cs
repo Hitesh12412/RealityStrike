@@ -82,6 +82,7 @@ namespace RealityStrike.Tests
             }
         }
 
+#if UNITY_EDITOR
         [UnityTest]
         public IEnumerator DuelRoomHealthReductionAndAds()
         {
@@ -106,18 +107,23 @@ namespace RealityStrike.Tests
                 var game=Object.FindAnyObjectByType<TrainingController>();
                 Assert.IsNotNull(game);
                 yield return null;
-                game.LockShield();
+                var feed = Object.FindAnyObjectByType<AR.TrainingCamera>().Poses;
+                void ShowPlayer(float x = .5f) => feed.Preview(PoseTests.Standing(x), new[] { Vector3.one });
+                ShowPlayer();
                 client.Align(true);
                 yield return Until(()=>client.State?.phase==RoomPhase.Countdown,client,"duel countdown");
                 yield return Until(()=>client.State?.phase==RoomPhase.Running,client,"duel running");
                 yield return Until(()=>game.Playing,host,"duel playable");
 
-                // Verify invisible body hitbox rig has ZERO visible MeshRenderers
+                ShowPlayer();
+                yield return null;
+                // There is no fixed collider behind the player.
                 var rigs = Object.FindObjectsByType<InvisibleBodyRig>(FindObjectsInactive.Exclude);
                 Assert.AreEqual(1, rigs.Length, "Expected one invisible body rig for rival");
                 Assert.IsEmpty(rigs[0].GetComponentsInChildren<MeshRenderer>(true), "Body hitbox boxes must remain strictly invisible!");
 
-                // 1. Fire directly at rival's LEFT HAND invisible box -> EXACTLY 10 damage!
+                Assert.IsEmpty(rigs[0].GetComponentsInChildren<Collider>(true));
+                ShowPlayer();
                 var handPt = game.GetRivalBodyPartScreen(0, BodyPart.LeftHand);
                 game.Fire(handPt);
                 yield return Until(() => client.State?.seats[1].health == 90, client, "hand 10 dmg hit");
@@ -132,17 +138,43 @@ namespace RealityStrike.Tests
                 Assert.Greater(blaster.AimBlend, .5f);
                 Assert.Less(Quaternion.Angle(camRot, Camera.main.transform.rotation), .001f);
 
+                ShowPlayer();
                 game.FireCenter();
                 yield return Until(() => client.State?.seats[1].health == 65, client, "torso 25 dmg hit");
                 Assert.AreEqual(35, client.State.seats[0].score);
                 yield return LaunchTests.Preview("CameraDuel");
 
-                // 3. Past 5 seconds, fire directly at rival's HEAD invisible box -> 40 damage (65 -> 25)
+                // Reuse the original reticle after a sidestep, then with the player out of view.
+                yield return new WaitForSeconds(.32f);
+                ShowPlayer(.72f);
+                game.FireCenter();
+                Assert.AreEqual(65, host.State.seats[1].health);
+                yield return new WaitForSeconds(.32f);
                 game.ToggleAim();
+                var moved = Camera.main.ViewportToScreenPoint(new Vector3(.72f, .5f, 1));
+                ShowPlayer(.72f);
+                game.Fire(moved);
+                yield return Until(() => client.State?.seats[1].health == 40, client, "new position");
+                yield return new WaitForSeconds(.32f);
+                ShowPlayer(.72f);
+                feed.Preview(System.Array.Empty<float>(), System.Array.Empty<Vector3>());
+                game.Fire(moved);
+                Assert.AreEqual(40, host.State.seats[1].health);
+                yield return new WaitForSeconds(.32f);
+                ShowPlayer();
+                game.RecenterDuelTargets();
+                yield return Until(() => client.State?.phase == RoomPhase.Aligning, client, "reacquire");
+                yield return new WaitForSeconds(.3f);
+                client.Align(true);
+                ShowPlayer();
+                yield return Until(() => game.Playing, host, "reacquired");
+                game.FireCenter();
+                Assert.AreEqual(40, host.State.seats[1].health, "A stale observation must miss");
                 yield return new WaitForSeconds(5.2f);
+                ShowPlayer();
                 var headPt = game.GetRivalBodyPartScreen(0, BodyPart.Head);
                 game.Fire(headPt);
-                yield return Until(() => client.State?.seats[1].health == 25, client, "post-5s head 40 dmg hit");
+                yield return Until(() => client.State?.seats[1].health == 0, client, "post-5s head 40 dmg hit");
                 Assert.AreEqual("HEAD|40", client.State.lastZone);
             }
             finally
@@ -153,5 +185,6 @@ namespace RealityStrike.Tests
                 Object.Destroy(host.gameObject);
             }
         }
+#endif
     }
 }

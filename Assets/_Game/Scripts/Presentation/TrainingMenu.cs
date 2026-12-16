@@ -14,7 +14,7 @@ namespace RealityStrike.Presentation
         [SerializeField] RectTransform safe;
         [SerializeField] BlasterView[] loadout;
         internal static bool RequestAR { get; private set; }
-        internal static bool Muted { get; private set; }
+        internal static bool Muted { get; set; }
         bool loading;
         Text sound;
         GameObject help;
@@ -76,9 +76,9 @@ namespace RealityStrike.Presentation
             Dim(help.transform);
             var card = Panel(help.transform,"Guide",Middle,0,0,800,536,Ink,24).transform;
             ui.Label(card,"HOW TO PLAY",Middle,0,190,680,86,54,Cyan,true);
-            ui.Label(card, "Stay still in a clear, private area. Turn your phone left, right, or around to find all floating drones.\n\n" +
-                "Follow red edge arrows to spot off-screen targets. Aim or tap drones to destroy each wave. In Wi-Fi Duel, hit zones apply body-part damage (Head 40, Body 25, Stomach 20, Arm/Hand 10, Leg 12).\n\n" +
-                "Tap the weapon name above RELOAD to switch models. Images stay on this device.",
+            ui.Label(card, "Play in a clear private space. Follow edge arrows to find drones. Tap the model name to switch.\n\n" +
+                "In a Wi-Fi duel, show your opponent’s shoulders and torso. Tags only count while a player is visible. " +
+                "For 3–4 players, wear different shirt colours and pair each name once. Camera images stay on your device.",
                 Middle,0,16,670,266,25,IceText,false,TextAnchor.MiddleLeft);
             ui.Button(card, "GOT IT", Middle,0,-185,340,70,Cyan,Ink,()=>help.SetActive(false));
             help.SetActive(false);

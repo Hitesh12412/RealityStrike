@@ -92,6 +92,28 @@ namespace RealityStrike.Editor
             if (report.summary.result != BuildResult.Succeeded || !File.Exists(apk))
                 throw new BuildFailedException("M4 APK failed");
         }
+
+        [MenuItem("Reality Strike/Build iOS Xcode project")]
+        public static void BuildiOS()
+        {
+            if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.iOS)
+                throw new BuildFailedException("Switch to iOS in Build Profiles first.");
+            if (!UnityEngine.Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            PrepareAssets();
+            PlayerSettings.iOS.buildNumber = "7";
+            if (string.IsNullOrWhiteSpace(PlayerSettings.iOS.locationUsageDescription))
+                PlayerSettings.iOS.locationUsageDescription = "Optional local GPS positioning tracks outdoor arena movement without storing location history.";
+            const string iosProject = "Builds/iOS";
+            Directory.CreateDirectory(iosProject);
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                target = BuildTarget.iOS, locationPathName = iosProject,
+                scenes = EditorBuildSettings.scenes.Select(s => s.path).ToArray(),
+                options = BuildOptions.Development
+            });
+            if (report.summary.result != BuildResult.Succeeded ||
+                !File.Exists(Path.Combine(iosProject, "Unity-iPhone.xcodeproj/project.pbxproj")))
+                throw new BuildFailedException("M4 iOS Xcode export failed");
+        }
     }
 }
 

@@ -3,7 +3,9 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using RealityStrike.AR;
 using RealityStrike.Domain;
+using RealityStrike.Effects;
 using RealityStrike.Networking;
 using static RealityStrike.Presentation.ScreenUI;
 
@@ -30,15 +32,19 @@ namespace RealityStrike.Presentation
             blaster.gameObject.SetActive(false);
             target.gameObject.SetActive(false);
             var ui=new ScreenUI(body,display);
-            var bar=Panel(safe,"Live scores",Top,0,-125,690,44,Plate,9);
-            standings=ui.Label(bar.transform,"",Middle,0,0,668,38,22,Cyan);
+            var bar=Panel(safe,"Live scores",Top,0,-105,616,36,new Color32(9,15,22,135),4);
+            standings=ui.Label(bar.transform,"",Middle,0,0,600,32,19,IceText);
             bar.gameObject.SetActive(false);
-#if UNITY_ANDROID && !UNITY_EDITOR
-            if (UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera))
-#endif
+            if (lan.State?.duel == true)
+            {
+                source.UseDuelCamera();
+                PrepareDuel(ui);
+            }
+            else
+            {
                 source.UseCamera();
-            if (lan.State?.duel==true) PrepareDuel(ui);
-            else hud.Dialog("DRONE RUSH","Tap the drone first to score 10 points.",null,null);
+                hud.Dialog("DRONE RUSH","Tap the drone first to score 10 points.",null,null);
+            }
             return true;
         }
 
@@ -94,7 +100,7 @@ namespace RealityStrike.Presentation
                 blaster.gameObject.SetActive(true);
                 hud.SetActive(true);
                 standings.transform.parent.gameObject.SetActive(true);
-                hud.Hint(state.duel?"Aim through the sight or center a shield and FIRE":"Tap the moving drone before your friends!",Cyan,2);
+                hud.Hint(state.duel?"Centre a visible player or tap them to tag":"Tap the moving drone before your friends!",Cyan,2);
                 Debug.Log(state.duel?"Camera Duel started":"Drone Rush started");
             }
             SizePreview();
@@ -151,6 +157,8 @@ namespace RealityStrike.Presentation
             if (Keyboard.current?.rKey.wasPressedThisFrame==true) Reload();
             if (Keyboard.current?.eKey.wasPressedThisFrame==true || Mouse.current?.rightButton.wasPressedThisFrame==true) ToggleAim();
             if (Keyboard.current?.qKey.wasPressedThisFrame==true) Swap();
+            if (FlickToReload && tracker != null && tracker.ConsumeFlickReload()) Reload();
+            if (blaster) blaster.SetEnvironmentLight(source.LightBrightness, source.LightTint);
         }
 
         int lastBoardDrone=-1;
@@ -169,30 +177,25 @@ namespace RealityStrike.Presentation
             if (lan.State.duel)
             {
                 if (!source.Playable) return;
-                Physics.SyncTransforms();
                 Vector2 rayPoint = blaster.Aiming ? View.pixelRect.center : point;
-                if (!InvisibleBodyRig.RaycastScreen(View, rayPoint, out var marker, out var bodyMeters, out _))
-                {
-                    nextFire = Time.unscaledTime + blaster.Interval;
-                    blaster.Shot(false);
-                    shotSpread = Mathf.Min(1f, shotSpread + .42f);
-                    lan.Play(SelectedModel, 0, 0, ulong.MaxValue);
-                    hud.Hint("Miss", IceText, .35f);
-                    return;
-                }
-                int encX = BodyHitbox.EncodeMeters(bodyMeters.x);
-                int encY = BodyHitbox.EncodeMeters(bodyMeters.y);
-                bool hitOk = BodyHitbox.EvaluateNormalized(encX, encY, out _, out int dmg, out string zLabel);
+                bool hit = TryDuelHit(rayPoint, out ulong seatId, out var zone, out float depth);
                 nextFire = Time.unscaledTime + blaster.Interval;
-                lan.Play(SelectedModel, encX, encY, marker.OwnerSeatId);
-                blaster.Shot(hitOk, dmg >= 25);
+                blaster.Shot(hit, hit && zone.Damage >= 25);
                 shotSpread = Mathf.Min(1f, shotSpread + .42f);
-                if (hitOk)
+                if (hit)
                 {
-                    hud.FlashHit(dmg >= 25);
-                    hud.Hint($"{zLabel}   -{dmg}", dmg >= 40 ? Orange : Cyan, .8f);
+                    // The host uses its own damage table. No camera pixels or poses go over LAN.
+                    lan.Play(SelectedModel, BodyHitbox.EncodeMeters(zone.CenterX),
+                        BodyHitbox.EncodeMeters(zone.CenterY), seatId);
+                    var ray = View.ScreenPointToRay(rayPoint);
+                    ImpactMarker.SpawnShotVisuals(View, blaster.MuzzleWorldPosition, ray.GetPoint(depth),
+                        -ray.direction, zone.Damage >= 25 ? ImpactKind.CritHit : ImpactKind.DroneHit, false);
                 }
-                else hud.Hint("Miss", IceText, .35f);
+                else
+                {
+                    lan.Play(SelectedModel, 0, 0, ulong.MaxValue);
+                    SpawnMultiplayerMissVisuals(rayPoint);
+                }
                 return;
             }
             nextFire=Time.unscaledTime+blaster.Interval;
@@ -202,7 +205,26 @@ namespace RealityStrike.Presentation
                 Vector2.Distance(point,screen)<=Radius(screen);
             lan.Play(SelectedModel,Mathf.RoundToInt(p.x*1000),Mathf.RoundToInt(p.y*1000));
             blaster.Shot(droneHit);
+            if (blaster && View)
+            {
+                if (droneHit && target)
+                    ImpactMarker.SpawnShotVisuals(View, blaster.MuzzleWorldPosition, target.transform.position, -View.transform.forward, ImpactKind.DroneHit, true);
+                else
+                    SpawnMultiplayerMissVisuals(point);
+            }
             shotSpread=Mathf.Min(1f,shotSpread+.4f);
+        }
+
+        void SpawnMultiplayerMissVisuals(Vector2 screenPoint)
+        {
+            if (!blaster || !View) return;
+            if (source && source.TryGetWorldRayHit(screenPoint, out var arHit, out var arNorm))
+            {
+                ImpactMarker.SpawnShotVisuals(View, blaster.MuzzleWorldPosition, arHit, arNorm, ImpactKind.Surface, true);
+                return;
+            }
+            Ray aimRay = View.ScreenPointToRay(screenPoint);
+            ImpactMarker.SpawnShotVisuals(View, blaster.MuzzleWorldPosition, aimRay.GetPoint(10f), -aimRay.direction, ImpactKind.Surface, false);
         }
 
         void ShowResults(RoomState state)

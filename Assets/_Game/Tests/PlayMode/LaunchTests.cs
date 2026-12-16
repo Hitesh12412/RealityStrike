@@ -282,5 +282,25 @@ namespace RealityStrike.Tests
             game.ExitToMenu();
             yield return WaitForScene("MainMenu");
         }
+
+        [UnityTest]
+        public IEnumerator BulletTouchSymbolAppearsOnHitForAboutOneSecond()
+        {
+            yield return SceneManager.LoadSceneAsync("MainMenu");
+            yield return WaitForScene("MainMenu");
+            Click("CAMERA TRAINING");
+            yield return WaitForScene("ARGameplay");
+            var game = Object.FindAnyObjectByType<TrainingController>();
+            Assert.True(game.Playing);
+            game.Fire(game.TargetScreen);
+            yield return null;
+            var markers = Object.FindObjectsByType<ImpactMarker>(FindObjectsInactive.Exclude);
+            Assert.IsNotEmpty(markers, "Expected bullet-touch ImpactMarker on shot");
+            yield return new WaitForSeconds(1.1f);
+            Assert.IsEmpty(Object.FindObjectsByType<ImpactMarker>(FindObjectsInactive.Exclude),
+                "Expected bullet-touch ImpactMarker to expire after ~1s");
+            game.ExitToMenu();
+            yield return WaitForScene("MainMenu");
+        }
     }
 }

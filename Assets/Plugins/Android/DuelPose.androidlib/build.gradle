@@ -1,0 +1,21 @@
+apply plugin: 'com.android.library'
+
+dependencies {
+    implementation 'com.google.ai.edge.litert:litert:1.4.2'
+    testImplementation 'junit:junit:4.13.2'
+}
+
+android {
+    namespace "com.realitystrike.pose"
+    compileSdk {
+        version release(getProperty("unity.compileSdkVersionMajor") as int) {
+            if ((getProperty("unity.compileSdkVersionMinor") as int) > 0) {
+                minorApiLevel getProperty("unity.compileSdkVersionMinor") as int
+            }
+        }
+    }
+    defaultConfig {
+        minSdk getProperty("unity.minSdkVersion") as int
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+}

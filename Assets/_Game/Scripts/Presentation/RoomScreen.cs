@@ -145,15 +145,8 @@ namespace RealityStrike.Presentation
             if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera))
             {
                 notice.color = IceText;
-                notice.text = "Camera access displays your play area and virtual targets.";
+                notice.text = "Camera access enables local body tracking and the live preview.";
                 yield return RequestPermissionOnce(UnityEngine.Android.Permission.Camera);
-            }
-            // Step 2: Location permission for compass/GPS alignment & nearby Wi-Fi rooms
-            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.FineLocation))
-            {
-                notice.color = IceText;
-                notice.text = "Location & compass help orient nearby players on your local Wi-Fi.";
-                yield return RequestPermissionOnce(UnityEngine.Android.Permission.FineLocation);
             }
             requestingPermissions = false;
             OpenRoom(host);
@@ -164,8 +157,7 @@ namespace RealityStrike.Presentation
         {
             if (room.Busy || requestingPermissions) return;
 #if UNITY_ANDROID && !UNITY_EDITOR
-            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera) ||
-                !UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.FineLocation))
+            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera))
             {
                 StartCoroutine(RequestThenOpen(host));
                 return;
@@ -227,7 +219,7 @@ namespace RealityStrike.Presentation
                     "Use the same Wi-Fi. Tap DUEL to switch modes. Camera images stay on your phone.");
                 return;
             }
-            notice.text=state.duel ? "CAMERA DUEL    /    Ready opts you into a 1v1 shield match. Stay in place." :
+            notice.text=state.duel ? "READY opts you into live body tracking. Play with your group only. Images stay on your phone." :
                 "DRONE RUSH    /    60 seconds    /    First to tag each drone scores 10 points";
             endpoint.text=endpointText+(hosting?"      PIN   "+invite:"")+"      "+state.seats.Length+" / "+state.capacity+" PLAYERS";
             bool waiting=state.phase==RoomPhase.Lobby;
@@ -242,7 +234,7 @@ namespace RealityStrike.Presentation
                 remove[i].gameObject.SetActive(hosting && waiting && s!=null && s.id!=0);
             }
             phase.text=state.phase.ToString().ToUpperInvariant();
-            guide.text=waiting ? (state.CanStart?"All players ready":state.duel?"Both players must opt in":"Need 2+ players, all ready") :
+            guide.text=waiting ? (state.CanStart?"All players ready":state.duel?"All players must opt in":"Need 2+ players, all ready") :
                 ended ? (state.phase==RoomPhase.Aborted?"Player disconnected":"Timer complete") :
                 Mathf.Max(0,Mathf.CeilToInt((float)(state.endTime-room.Now)))+" seconds";
             ready.gameObject.SetActive(waiting);

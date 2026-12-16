@@ -5,6 +5,7 @@ Shader "RealityStrike/StudioShell"
         _FlashPosVS ("Flash Pos VS", Vector) = (0, 0.05, -0.5, 0)
         _FlashColor ("Flash Color", Color) = (1.0, 0.72, 0.28, 1)
         _FlashPower ("Flash Power", Float) = 0
+        _EnvLight ("Env Light", Vector) = (1, 1, 1, 1)
     }
     SubShader
     {
@@ -23,6 +24,7 @@ Shader "RealityStrike/StudioShell"
                 float4 _FlashPosVS;
                 half4 _FlashColor;
                 float _FlashPower;
+                half4 _EnvLight;
             CBUFFER_END
 
             struct Varyings
@@ -112,7 +114,8 @@ Shader "RealityStrike/StudioShell"
 
                 // Sky (cool overhead room ceiling) / Ground (warm indoor bounce) hemisphere irradiance
                 half hemi = n.y * 0.5h + 0.5h;
-                half3 ambientEnv = lerp(half3(0.20h, 0.18h, 0.16h), half3(0.36h, 0.40h, 0.46h), hemi);
+                half3 envScale = clamp(_EnvLight.rgb * _EnvLight.a, 0.45h, 1.35h);
+                half3 ambientEnv = lerp(half3(0.20h, 0.18h, 0.16h), half3(0.36h, 0.40h, 0.46h), hemi) * envScale;
 
                 half3 paint = i.paint.rgb;
                 #ifndef UNITY_COLORSPACE_GAMMA
@@ -155,21 +158,32 @@ Shader "RealityStrike/StudioShell"
                     return half4(col, 1.0h);
                 }
 
-                // Band 0.58..0.73: Smooth Matte Tactical Leather Glove & Sleeve (soft pebble + satin sheen, ZERO static!)
+                // Dyed leather. Filter the grain at a distance and take derivatives
+                // of the height field so creases catch light as the wrists move.
                 if (a >= 0.58h)
                 {
-                    half microPebble = SmoothNoise(p * 320.0);
-                    half foldWave = SmoothNoise(p * 42.0);
-                    half texMod = 0.88h + 0.12h * microPebble + 0.08h * foldWave;
-                    half3 leather = paint * texMod;
-                    // Wrap diffuse gives realistic soft leather rolloff on curved fingers & palms
-                    half wrapKey = saturate((dot(n, keyDir) + 0.28h) / 1.28h);
-                    half sKey = SpecLobe(n, keyDir, eye, 24.0h, 6.0h, 0.30h);
-                    half sFill = SpecLobe(n, fillDir, eye, 14.0h, 5.0h, 0.20h);
-                    half3 col = leather * (ambientEnv * 1.15h + 0.92h * wrapKey + 0.30h * ndotf)
-                              + half3(0.55h, 0.58h, 0.64h) * (0.14h * sKey + 0.07h * sFill)
-                              + half3(0.72h, 0.76h, 0.82h) * (0.22h * fresnel + 0.18h * rim)
-                              + flashLight * 1.25h;
+                    float footprint = max(length(ddx(p)), length(ddy(p)));
+                    half nearDetail = 1.0h - smoothstep(.00065, .0027, footprint);
+                    half grain = SmoothNoise(p * 420.0) - .5h;
+                    half folds = SmoothNoise(p * float3(54, 95, 42)) - .5h;
+                    float height = (float)grain * .00034 * nearDetail + (float)folds * .00090;
+                    float3 dx = ddx(i.posVS);
+                    float3 dy = ddy(i.posVS);
+                    float3 tx = cross(dy, n);
+                    float3 ty = cross(n, dx);
+                    float determinant = dot(dx, tx);
+                    float3 slope = tx * ddx(height) + ty * ddy(height);
+                    n = normalize(n - slope * sign(determinant) / max(abs(determinant), 1e-10));
+                    half wrapKey = saturate((dot(n, keyDir) + .24h) / 1.24h);
+                    half sheen = pow(1.0h - saturate(dot(n, eye)), 4.0h);
+                    half gloss = .92h + .34h * folds + .38h * grain * nearDetail;
+                    half3 leather = paint * (1.0h + .18h * folds + .23h * grain * nearDetail);
+                    half sKey = SpecLobe(n, keyDir, eye, 42.0h, 8.0h, .46h);
+                    half sFill = SpecLobe(n, fillDir, eye, 24.0h, 6.0h, .30h);
+                    half3 col = leather * (ambientEnv + .82h * wrapKey + .22h * ndotf)
+                              + envScale * half3(.94h, .96h, 1.0h) * gloss * (.047h * sKey + .024h * sFill)
+                              + half3(.65h, .72h, .78h) * (.063h * sheen + .050h * rim)
+                              + flashLight * .64h;
                     return half4(col, 1.0h);
                 }
 
@@ -199,8 +213,8 @@ Shader "RealityStrike/StudioShell"
                     half3 envTint = lerp(half3(0.18h, 0.20h, 0.24h), half3(0.68h, 0.74h, 0.84h), skyRefl);
                     half3 col = steel * (ambientEnv * 0.88h + 0.86h * ndotk + 0.30h * ndotf)
                               + lerp(steel, envTint, 0.58h) * (0.28h * fresnel + 0.10h * bevelMask)
-                              + half3(0.90h, 0.93h, 0.98h) * (0.52h * sKey + 0.18h * sFill)
-                              + half3(0.65h, 0.74h, 0.88h) * (0.24h * rim)
+                              + half3(0.90h, 0.93h, 0.98h) * (0.29h * sKey + 0.10h * sFill)
+                              + half3(0.65h, 0.74h, 0.88h) * (0.13h * rim)
                               + flashLight * 1.15h;
                     return half4(col, 1.0h);
                 }
@@ -235,8 +249,8 @@ Shader "RealityStrike/StudioShell"
                 half micro = 0.96h + 0.06h * SmoothNoise(p * 180.0);
                 half sKey = SpecLobe(n, keyDir, eye, 42.0h, 10.0h, 0.20h);
                 half3 shell = paint * micro * (ambientEnv * 1.05h + 0.90h * ndotk + 0.26h * ndotf)
-                            + half3(0.82h, 0.86h, 0.92h) * (0.28h * sKey + 0.16h * fresnel)
-                            + half3(0.45h, 0.62h, 0.74h) * (0.14h * rim)
+                            + half3(0.82h, 0.86h, 0.92h) * (0.10h * sKey + 0.055h * fresnel)
+                            + half3(0.45h, 0.62h, 0.74h) * (0.065h * rim)
                             + flashLight;
                 return half4(shell, 1.0h);
             }
