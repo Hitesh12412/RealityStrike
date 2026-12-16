@@ -156,36 +156,43 @@ namespace RealityStrike.Presentation
 
         public void Render(TrainingRound round, TrainingRules rules, string modeName)
         {
+            RenderValues(round.Health,round.Score,round.Ammo,round.Reserve,round.SecondsLeft,
+                round.Reloading,round.ReloadRemaining,rules,modeName);
+        }
+
+        public void RenderValues(int currentHealth,int currentScore,int currentAmmo,int currentReserve,
+            float currentSecondsLeft,bool currentReloading,float currentReloadRemaining,TrainingRules rules,string modeName)
+        {
             mode.text = modeName;
-            if (lastHealth != round.Health)
+            if (lastHealth != currentHealth)
             {
-                lastHealth = round.Health;
+                lastHealth = currentHealth;
                 health.text = lastHealth.ToString();
                 healthFill.rectTransform.sizeDelta = new Vector2(202f * lastHealth / rules.MaxHealth,7);
                 healthFill.color = lastHealth <= rules.MaxHealth * .3f ? Red : Cyan;
             }
-            if (lastScore != round.Score)
+            if (lastScore != currentScore)
             {
-                lastScore = round.Score;
+                lastScore = currentScore;
                 points.text = lastScore.ToString();
             }
-            int time = Mathf.CeilToInt(round.SecondsLeft);
+            int time = Mathf.CeilToInt(currentSecondsLeft);
             if (lastTime != time)
             {
                 lastTime = time;
                 clock.text = $"{time / 60:00}:{time % 60:00}";
                 clock.color = time <= 10 ? Red : Color.white;
             }
-            if (lastAmmo != round.Ammo || lastReserve != round.Reserve)
+            if (lastAmmo != currentAmmo || lastReserve != currentReserve)
             {
-                lastAmmo = round.Ammo;
-                lastReserve = round.Reserve;
+                lastAmmo = currentAmmo;
+                lastReserve = currentReserve;
                 energy.text = $"{lastAmmo}  /  {lastReserve}";
             }
-            reloadText.text = round.Reloading ? "RELOADING" : round.Reserve == 0 ? "NO RESERVE" : "RELOAD";
-            reloadText.color = round.Ammo == 0 && !round.Reloading ? Orange : Cyan;
-            float value = round.Reloading ? 1 - round.ReloadRemaining / rules.ReloadSeconds :
-                (float)round.Ammo / rules.MagazineSize;
+            reloadText.text = currentReloading ? "RELOADING" : currentReserve == 0 ? "NO RESERVE" : "RELOAD";
+            reloadText.color = currentAmmo == 0 && !currentReloading ? Orange : Cyan;
+            float value = currentReloading ? 1 - currentReloadRemaining / rules.ReloadSeconds :
+                (float)currentAmmo / rules.MagazineSize;
             reloadFill.rectTransform.sizeDelta = new Vector2(204 * value,6);
             if (promptBg.gameObject.activeSelf && Time.unscaledTime > promptUntil)
                 promptBg.gameObject.SetActive(false);

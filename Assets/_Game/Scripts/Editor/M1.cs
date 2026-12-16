@@ -21,7 +21,7 @@ namespace RealityStrike.Editor
         static readonly string[] Names = { "Bootstrap", Bootstrapper.Destination, "Lobby",
             "Calibration", "ARGameplay", "NetworkSandbox", "Results" };
 
-        [MenuItem("Reality Strike/Prepare M1")]
+        [MenuItem("Reality Strike/Prepare M4")]
         public static void Prepare()
         {
             if (!UnityEngine.Application.isBatchMode &&
@@ -32,8 +32,8 @@ namespace RealityStrike.Editor
 
         static void PrepareAssets()
         {
-            PlayerSettings.bundleVersion = "0.2.0";
-            PlayerSettings.Android.bundleVersionCode = 5;
+            PlayerSettings.bundleVersion = "0.4.1";
+            PlayerSettings.Android.bundleVersionCode = 7;
             PrepareTraining(); PrepareSandbox();
             EditorBuildSettings.scenes = Names.Select(n =>
                 new EditorBuildSettingsScene(Root + "Scenes/" + n + ".unity", true)).ToArray();
@@ -55,7 +55,7 @@ namespace RealityStrike.Editor
             ARCoreSettings.currentSettings = ar;
             EditorUtility.SetDirty(ar);
             AssetDatabase.SaveAssets();
-            Debug.Log("M2 prepared");
+            Debug.Log("M4 prepared");
         }
 
         static void Provider(XRGeneralSettingsPerBuildTarget settings, BuildTargetGroup group, string type)
@@ -83,14 +83,14 @@ namespace RealityStrike.Editor
             EditorUserBuildSettings.buildAppBundle = false;
             EditorUserBuildSettings.exportAsGoogleAndroidProject = false;
             Directory.CreateDirectory("Builds/Android");
-            const string apk = "Builds/Android/RealityStrike-M2-LAN.apk";
+            const string apk = "Builds/Android/RealityStrike-M4-DroneRush.apk";
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 target = BuildTarget.Android, locationPathName = apk,
                 scenes = EditorBuildSettings.scenes.Select(s => s.path).ToArray(),
                 options = BuildOptions.Development
             });
             if (report.summary.result != BuildResult.Succeeded || !File.Exists(apk))
-                throw new BuildFailedException("M2 APK failed");
+                throw new BuildFailedException("M4 APK failed");
         }
     }
 }

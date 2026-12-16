@@ -9,7 +9,7 @@ using static RealityStrike.Presentation.ScreenUI;
 
 namespace RealityStrike.Presentation
 {
-    public sealed class TrainingController : MonoBehaviour
+    public sealed partial class TrainingController : MonoBehaviour
     {
         [SerializeField] TrainingCamera source;
         [SerializeField] RectTransform previewFrame, safe;
@@ -34,7 +34,7 @@ namespace RealityStrike.Presentation
         float age, respawn;
         Camera View => source.View;
         public TrainingRound Round => round;
-        public bool Playing => phase == Phase.Playing && source.Playable;
+        public bool Playing => phase == Phase.Playing && (lan || source.Playable);
         public Vector3 TargetScreen => View.WorldToScreenPoint(target.transform.position);
 
         public void Configure(TrainingCamera cameraSource, RectTransform frame, RectTransform insets,
@@ -57,11 +57,20 @@ namespace RealityStrike.Presentation
             instances = new BlasterView[loadout.Length];
             Equip(LoadoutPanel.Selected);
             SizePreview();
+            if (StartMultiplayer()) return;
             Restart();
         }
 
         public void Swap()
         {
+            if (lan)
+            {
+                if (!Playing || LocalSeat?.reloadEnd!=0) return;
+                Equip((SelectedModel+1)%loadout.Length);
+                LoadoutPanel.Choose(SelectedModel);
+                hud.Hint(blaster.Title,Cyan);
+                return;
+            }
             if (!Playing || round.Finished) return;
             if (round.Reloading) { hud.Hint("Finish reloading to switch",Orange); return; }
             Equip((SelectedModel + 1) % loadout.Length);
@@ -202,6 +211,7 @@ namespace RealityStrike.Presentation
 
         void Update()
         {
+            if (lan) { UpdateMultiplayer(); return; }
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 if (phase == Phase.Playing) Pause();
@@ -309,6 +319,7 @@ namespace RealityStrike.Presentation
         public void Fire(Vector2 point)
         {
             if (!Playing) return;
+            if (lan) { MultiplayerShot(point); return; }
             if (!round.TryFire())
             {
                 if (round.Ammo == 0 && !round.Reloading) hud.Hint("Tap RELOAD for energy",Orange);
@@ -330,6 +341,16 @@ namespace RealityStrike.Presentation
 
         public void Reload()
         {
+            if (lan)
+            {
+                var me=LocalSeat;
+                if (Playing && me!=null && !me.Out && me.reloadEnd==0 && me.reserve>0 && me.ammo<30)
+                {
+                    lan.Play(-1);
+                    blaster.Reload();
+                }
+                return;
+            }
             if (!Playing || round.Reloading) return;
             if (!round.TryReload())
             {
@@ -343,6 +364,12 @@ namespace RealityStrike.Presentation
         public void Pause()
         {
             if (phase != Phase.Playing) return;
+            if (lan)
+            {
+                phase=Phase.Paused;
+                hud.Dialog("LIVE MATCH","Other players are still playing. The timer continues.","RESUME",Resume);
+                return;
+            }
             phase = Phase.Paused;
             source.SetPaused(true);
             blaster.gameObject.SetActive(false);
@@ -355,6 +382,7 @@ namespace RealityStrike.Presentation
         public void Resume()
         {
             if (phase != Phase.Paused) return;
+            if (lan) { phase=Phase.Playing; hud.SetActive(true); return; }
             source.SetPaused(false);
             WaitForFeed();
         }
@@ -376,6 +404,7 @@ namespace RealityStrike.Presentation
         {
             if (phase == Phase.Leaving) return;
             phase = Phase.Leaving;
+            if (lan) { lan.Close(); Destroy(lan.gameObject); }
             source.Stop();
             SceneManager.LoadSceneAsync("MainMenu");
         }

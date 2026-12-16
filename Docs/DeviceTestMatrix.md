@@ -1,5 +1,11 @@
 # Physical device checks
 
+## Drone Rush | 16 December 2026
+
+The Redmi A5 (Android 15) hosted version 0.4.0 (6) with a vivo V2355 (Android 16) client. Both entered camera gameplay from the ready lobby. Both logged 19 drone resolutions, 30 HP left and a final score of 110 to 10 in favor of the vivo. The host had 11 energy left in the magazine and the client had zero. This was a live Wi-Fi run. A test with all internet routes disabled remains pending.
+
+On the vivo the first permission dialog was followed by an unresponsive join screen. Restarting after approval allowed connection. The 0.4.1 patch defers networking until the Unity player regains focus. Both devices already had permission after the initial test. A fresh permission prompt still needs retesting.
+
 ## M2 direct rooms | 16 December 2026
 
 | Test | Result |

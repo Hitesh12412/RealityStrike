@@ -16,7 +16,11 @@ namespace RealityStrike.Networking
         public RoomState State { get; private set; }
         public string Error { get; private set; }
         public bool Hosting { get; private set; }
+        public string HostLabel { get; private set; }
+        public string HostInvite { get; private set; }
+        int command;
         public bool Busy => manager != null;
+        public bool PlayingScene { get; set; }
         public ulong LocalId => manager ? manager.LocalClientId : 0;
         public double Now => manager ? manager.ServerTime.Time : 0;
         NetworkManager manager;
@@ -79,6 +83,9 @@ namespace RealityStrike.Networking
             ) { Error="Use a private Wi-Fi IPv4 address."; return; }
 
             Hosting=host;
+            HostLabel=ip+" : "+port;
+            HostInvite=host ? pin : null;
+            command=0;
             boundAddress=host ? ip : null;
             failures=0;
             window=Time.realtimeSinceStartup;
@@ -151,10 +158,10 @@ namespace RealityStrike.Networking
         void Receive(ulong sender, FastBufferReader reader)
         {
             int count=reader.Length-reader.Position;
-            if (count<=0 || count>(Hosting ? 52 : 900)) return;
+            if (count<=0 || count>(Hosting ? 96 : 1200)) return;
             if (Hosting)
             {
-                if (sender==0 || requests.TryGetValue(sender,out var last) && Time.realtimeSinceStartup-last<.12f) return;
+                if (sender==0 || requests.TryGetValue(sender,out var last) && Time.realtimeSinceStartup-last<.035f) return;
                 requests[sender]=Time.realtimeSinceStartup;
             }
             else if (sender!=NetworkManager.ServerClientId) return;
@@ -164,8 +171,12 @@ namespace RealityStrike.Networking
             if (Hosting)
             {
                 var fields=text.Split('|');
-                if (fields.Length==3 && fields[0]==State.session && int.TryParse(fields[1],out int epoch) &&
-                    (fields[2]=="1" || fields[2]=="0")) dirty |= rules.Ready(sender,epoch,fields[2]=="1");
+                if (fields.Length<3 || fields[0]!=State.session || !int.TryParse(fields[1],out int epoch)) return;
+                if (fields.Length==3 && (fields[2]=="1" || fields[2]=="0"))
+                    dirty |= rules.Ready(sender,epoch,fields[2]=="1");
+                if (fields.Length==7 && int.TryParse(fields[2],out int seq) && int.TryParse(fields[3],out int drone) &&
+                    int.TryParse(fields[4],out int model) && int.TryParse(fields[5],out int x) && int.TryParse(fields[6],out int y))
+                    dirty |= rules.Play(sender,epoch,seq,drone,model,x,y,Now);
                 return;
             }
             try
@@ -176,6 +187,14 @@ namespace RealityStrike.Networking
                 State=next;
             }
             catch (ArgumentException) { failure="Invalid room data."; }
+        }
+
+        public void Play(int model,int x=0,int y=0)
+        {
+            if (State==null || State.phase!=RoomPhase.Running) return;
+            int seq=++command;
+            if (Hosting) dirty |= rules.Play(0,State.epoch,seq,State.drone,model,x,y,Now);
+            else Send(0,$"{State.session}|{State.epoch}|{seq}|{State.drone}|{model}|{x}|{y}");
         }
 
         public void Ready(bool ready)
@@ -209,6 +228,8 @@ namespace RealityStrike.Networking
             if (!dirty) return;
             dirty=false;
             var snapshot=JsonUtility.ToJson(State);
+            if (Debug.isDebugBuild && State.phase!=RoomPhase.Lobby)
+                Debug.Log($"LAN {State.phase} drone {State.drone} points {string.Join("/",State.seats.Select(s=>s.score))}");
             foreach (var seat in State.seats)
                 if (seat.id!=0 && manager.ConnectedClients.ContainsKey(seat.id)) Send(seat.id,snapshot);
         }
@@ -233,6 +254,7 @@ namespace RealityStrike.Networking
             }
             manager=null;
             Hosting=dirty=false;
+            HostInvite=null;
             State=null;
             rules=null;
             requests.Clear();

@@ -24,6 +24,7 @@ namespace RealityStrike.Presentation
         int capacity=4;
         string invite,endpointText;
         bool hosting;
+        bool launching;
         float refresh;
 
         public void Configure(Font font,Font title,RectTransform area)
@@ -52,7 +53,15 @@ namespace RealityStrike.Presentation
         void Awake()
         {
             if (!Object.FindAnyObjectByType<AudioListener>()) Camera.main.gameObject.AddComponent<AudioListener>();
-            room=gameObject.AddComponent<LanRoomService>();
+            room=Object.FindAnyObjectByType<LanRoomService>();
+            if (!room)
+            {
+                room=new GameObject("Private room").AddComponent<LanRoomService>();
+                DontDestroyOnLoad(room.gameObject);
+            }
+            hosting=room.Hosting;
+            endpointText=room.HostLabel;
+            invite=room.HostInvite;
             ui=new ScreenUI(body,display);
             ui.Label(safe,"WI-FI ROOMS",Middle,-232,286,660,82,55,Color.white,true,TextAnchor.MiddleLeft);
             ui.Button(safe,"BACK",Middle,472,287,178,63,Plate,IceText,Back);
@@ -102,7 +111,46 @@ namespace RealityStrike.Presentation
             ui.Label(f,"02    /    JOIN A HOST",Middle,252,178,493,46,25,Color.white,true,TextAnchor.MiddleLeft);
         }
 
+        bool requestingCamera;
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+        System.Collections.IEnumerator RequestThenOpen(bool host)
+        {
+            requestingCamera=true;
+            // Android can invoke these callbacks while the Unity player is resuming.
+            // Defer all GameObject and transport work to the main player loop.
+            var completion=new System.Threading.Tasks.TaskCompletionSource<bool>();
+            var callbacks=new UnityEngine.Android.PermissionCallbacks();
+            callbacks.PermissionGranted+=_=>completion.TrySetResult(true);
+            callbacks.PermissionDenied+=_=>completion.TrySetResult(false);
+            callbacks.PermissionRequestDismissed+=_=>completion.TrySetResult(false);
+            UnityEngine.Android.Permission.RequestUserPermission(UnityEngine.Android.Permission.Camera,callbacks);
+            float timeout=5;
+            do
+            {
+                yield return null;
+                if (UnityEngine.Application.isFocused) timeout-=Time.unscaledDeltaTime;
+            } while (!UnityEngine.Application.isFocused || (!completion.Task.IsCompleted && timeout>0));
+            yield return null;
+            requestingCamera=false;
+            OpenRoom(host);
+        }
+#endif
+
         void Connect(bool host)
+        {
+            if (room.Busy || requestingCamera) return;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera))
+            {
+                StartCoroutine(RequestThenOpen(host));
+                return;
+            }
+#endif
+            OpenRoom(host);
+        }
+
+        void OpenRoom(bool host)
         {
             if (room.Busy) return;
             hosting=host;
@@ -124,11 +172,19 @@ namespace RealityStrike.Presentation
         void Back()
         {
             if (room.Busy) { room.Close(); pin.text=""; Refresh(); }
-            else SceneManager.LoadScene("MainMenu");
+            else { Destroy(room.gameObject); SceneManager.LoadScene("MainMenu"); }
         }
 
         void Update()
         {
+            if (launching) return;
+            if (room.State?.phase==RoomPhase.Countdown || room.State?.phase==RoomPhase.Running)
+            {
+                launching=true;
+                room.PlayingScene=true;
+                SceneManager.LoadSceneAsync("ARGameplay");
+                return;
+            }
             if (Keyboard.current?.escapeKey.wasPressedThisFrame==true) Back();
             if (Time.unscaledTime<refresh) return;
             refresh=Time.unscaledTime+.12f;
@@ -144,10 +200,10 @@ namespace RealityStrike.Presentation
             if (state==null)
             {
                 notice.text=room.Error ?? (room.Busy ? "Connecting to host...   /   Back to cancel" :
-                    "Use the same private Wi-Fi. Create a room or enter the host address and PIN. No camera required.");
+                    "Join the same Wi-Fi. Your camera stays local. Tap shared drones to score.");
                 return;
             }
-            notice.text="LAN TEST    /    30 seconds    /    Back leaves the room";
+            notice.text="DRONE RUSH    /    60 seconds    /    First to tag each drone scores 10 points";
             endpoint.text=endpointText+(hosting?"      PIN   "+invite:"")+"      "+state.seats.Length+" / "+state.capacity+" PLAYERS";
             bool waiting=state.phase==RoomPhase.Lobby;
             bool ended=state.phase==RoomPhase.Finished || state.phase==RoomPhase.Aborted;
@@ -168,7 +224,7 @@ namespace RealityStrike.Presentation
             ready.GetComponentInChildren<Text>().text=state.seats.Any(s=>s.id==room.LocalId && s.ready)?"UNREADY":"READY";
             action.gameObject.SetActive(hosting && (waiting || ended));
             action.interactable=ended || state.CanStart;
-            action.GetComponentInChildren<Text>().text=ended?"NEW LOBBY":"START";
+            action.GetComponentInChildren<Text>().text=ended?"REMATCH":"START";
         }
     }
 }

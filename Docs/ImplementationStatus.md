@@ -1,5 +1,15 @@
 # Implementation status
 
+## Drone Rush multiplayer | 0.4.1 (7)
+
+The 0.4.0 two-phone round finished with matching results. Version 0.4.1 moves Android permission completion onto the player loop. It built, installed and rejoined the room on both phones with permission already granted. The first permission prompt has not been retested. The full offline check is still open. Unity reported four persistent allocations at Editor shutdown. Builds/Android/RealityStrike-M4-DroneRush.apk verified with v2 signing and SHA-256 540BB9E0617DABB6E464BA8F72B541DFFAE14733560C488A8B3FF17569E0B850.
+
+Branch milestone/m4-camera. Playable multiplayer was prioritized before M3 discovery. Manual private IPv4 and PIN entry remain in NetworkSandbox. Use M4.ps1 on this branch. Version 0.2.0 clients must update.
+
+The LAN service survives the transition into ARGameplay. The host validates the sender, session, epoch, command sequence, drone ID, tap position, game clock, ammo, reload and cooldown. A single drone can award points once. The 60-second match uses shared screen coordinates over each local camera or a plain fallback. Physical space alignment, person tracking and player-versus-player hits are outside this mode. A pause overlay leaves the clock running. Rematch resets the room and requires fresh ready votes.
+
+The automatic suite passed 22 Edit Mode tests and five Play Mode tests. DirectRoom exercises a real loopback pair, scene transition, scoring by both players, reload, disconnect, reset and rejoin. The separate optional Editor-to-phone test requires a running host and was skipped in this suite. Logs/M1-DroneRush.png shows the synthetic Editor view.
+
 ## M2 direct LAN rooms | 0.2.0 (5)
 
 Branch milestone/m2-lan. The Redmi A5 hosted complete 30-second room tests with a Unity Editor client and then a vivo V2355 phone over the LAN. Both phones reached Finished. The offline check remains pending because mobile data was enabled. See DeviceTestMatrix.md.

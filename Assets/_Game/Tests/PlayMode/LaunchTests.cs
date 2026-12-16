@@ -57,7 +57,7 @@ namespace RealityStrike.Tests
         }
 
         // Only render the synthetic Editor scene. Never sample a handset camera.
-        static IEnumerator Preview(string name)
+        internal static IEnumerator Preview(string name)
         {
 #if UNITY_EDITOR
             if (!System.Environment.GetCommandLineArgs().Contains("-trainingPreview")) yield break;

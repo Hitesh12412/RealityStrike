@@ -1,12 +1,14 @@
-# Reality Strike | M2 direct Wi-Fi rooms
+# Reality Strike | Drone Rush multiplayer
 
-## Run the two-phone test
+## Play a Wi-Fi match
 
-1. Install the same M2 build on both Android phones. Connect them to the same private Wi-Fi with peer communication enabled. To verify offline play, use a router with no internet uplink and turn off mobile data on both phones. Keep the game open on both.
+1. Install the same 0.4.1 build on both Android phones. Connect them to the same private Wi-Fi with peer communication enabled. To verify offline play, use a router with no internet uplink and turn off mobile data on both phones. Keep the game open on both.
 2. On the first phone choose **Wi-Fi Rooms**. Set a player name, leave UDP port 7777 or enter an unused port from 1024 to 65535, tap the player limit to cycle 2–4, then choose **Create Room**. The limit includes you.
 3. On the second phone choose **Wi-Fi Rooms**, use a different name and the same port. Enter the host's IPv4 address without the port and the six-digit PIN from the host screen. Tap **Join Room**. The PIN controls admission on a trusted network. Traffic is unencrypted.
-4. Check both names on both phones. Tap **Ready** on each, then **Start** on the host. Both should show a countdown, a 30-second timer and Finished. **New Lobby** resets readiness. This is a connection test without AR or multiplayer scoring.
-5. Repeat and leave using **Back** during the timer. A departing client aborts the test. The host can reopen the lobby. If the host leaves, clients return to room entry. Backgrounding closes the local session.
+4. When Android asks, allow the camera while using the app to see your own rear camera feed. If camera access is unavailable, the game can still display drones against a plain background. Stay still in a clear space. The game shares virtual drone state and scores, never camera frames.
+5. Tap **Ready** on both phones, then **Start** on the host. The gameplay screen opens during a three-second countdown. Each player sees the same virtual drone in screen space. Tap it directly, or use **Fire** when it crosses the center. Tap the model name to switch. Reload takes 1.5 seconds.
+6. The first tag accepted by the host earns 10 points. An escaped drone costs everyone 10 HP. Watch the standings under the timer. Players who run out of health or energy can watch the rest of the round. The match ends at 60 seconds or when everyone is out. Highest score wins and equal top scores draw.
+7. The host can choose **Rematch** at results. Both players return to the room, ready up again and start with fresh scores. The pause menu leaves the network clock running. A departing client aborts the round. If the host leaves, clients return to room entry. Backgrounding closes the local session.
 
 If the connection times out, check the host IP, port, router client isolation, VPN and Wi-Fi. If the host cannot open a room, try a different port. Use private IPv4 addressing in the 10.x, 172.16–31.x or 192.168.x ranges. No discovery or internet relay is used.
 
@@ -41,20 +43,20 @@ For an offline check, finish any initial AR provider installation first, disconn
 Use an ARM64 phone on Android 8.0 or newer. In Settings > About phone, tap Build number seven times and enter the PIN if requested. Enable USB debugging in Developer options. Connect one unlocked phone with a data cable and authorize the PC. In PowerShell run
 
     cd C:\Users\hksut\RealityStrike
-    powershell -NoProfile -ExecutionPolicy Bypass -File .\M2.ps1 Install
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\M4.ps1 Install
 
-With multiple USB devices, append -Serial followed by the device serial from adb devices. Run once per phone. The script uses the embedded platform-tools adb to install Builds\Android\RealityStrike-M2-LAN.apk with -r and start com.hksut.realitystrike. If unauthorized, acknowledge the USB prompt. For a missing phone check the cable, USB mode and vendor driver. For a signing conflict keep the original signing key or use another app ID to preserve data. Alternatively copy the APK to Downloads on the phone and open it in Files. You can revoke USB debugging or temporary install permissions afterward.
+With multiple USB devices, append -Serial followed by the device serial from adb devices. Run once per phone. The script uses the embedded platform-tools adb to install Builds\Android\RealityStrike-M4-DroneRush.apk with -r and start com.hksut.realitystrike. If unauthorized, acknowledge the USB prompt. For a missing phone check the cable, USB mode and vendor driver. For a signing conflict keep the original signing key or use another app ID to preserve data. Alternatively copy the APK to Downloads on the phone and open it in Files. You can revoke USB debugging or temporary install permissions afterward.
 
 ## Build and test on Windows
 
 Use Unity 6.7 LTS 6000.7.0f1 with Android Build Support, OpenJDK and the embedded SDK and NDK. Initial package and Gradle downloads need internet. Close the Editor before these batch commands. Run individually at the project root.
 
-    powershell -NoProfile -ExecutionPolicy Bypass -File .\M2.ps1 Prepare
-    powershell -NoProfile -ExecutionPolicy Bypass -File .\M2.ps1 EditMode
-    powershell -NoProfile -ExecutionPolicy Bypass -File .\M2.ps1 PlayMode
-    powershell -NoProfile -ExecutionPolicy Bypass -File .\M2.ps1 Build
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\M4.ps1 Prepare
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\M4.ps1 EditMode
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\M4.ps1 PlayMode
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\M4.ps1 Build
 
-Logs/M2-*.log and Logs/*Mode-*.xml contain the results. Build also runs Prepare. For interactive use open the project via Hub, select Android in File > Build Profiles, then Reality Strike > Prepare M1. Open Assets/_Game/Scenes/Bootstrap.unity and press Play. The Editor uses synthetic targets on a plain background without accessing a camera. Click a target, press Space for center fire, R for reload or Escape for pause. Stop Play Mode before Reality Strike > Build Android development APK.
+Logs/M4-*.log and Logs/*Mode-*.xml contain the results. Build also runs Prepare. For interactive use open the project via Hub, select Android in File > Build Profiles, then Reality Strike > Prepare M4. Open Assets/_Game/Scenes/Bootstrap.unity and press Play. The Editor uses synthetic targets on a plain background without accessing a camera. Click a target, press Space for center fire, R for reload or Escape for pause. Stop Play Mode before Reality Strike > Build Android development APK.
 
 ## Project map
 
