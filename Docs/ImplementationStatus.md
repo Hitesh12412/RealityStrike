@@ -1,5 +1,23 @@
 # Implementation status
 
+## Camera Duel & Tactile Blaster update | 0.4.1 (7)
+
+Branch `milestone/camera-duel`. Upgraded weapon visuals, motion, ADS aiming, HUD combat feedback, and multiplayer player-vs-player targeting/health reduction:
+
+- **Blasters, Graphics & Reload Animation (`ArcadeShells`, `BlasterView`, `ShieldView`)**: Scaled first-person weapon framing up for proper foreground presence (`1.42x` hip-fire, `1.36x` ADS). Separated animated magazine (`mag`) and reciprocating blowback bolt (`bolt`) transforms for real shot bolt action and a 5-stage tactical reload (weapon cant, physical mag drop, mag slam seat, charging handle/bolt rack, settle). Upgraded Striker L desert camo, Sunbeam luminous plasma vents, Comet M wood/steel detail, open EOTech-style holo optic, tucked forearm/gloved grip, and 3D hexagonal energy shield (`Shield.prefab`).
+- **Per-Weapon Audio (`ArcadeSound`, `BlasterView`)**: Synthesized distinct shot and 3-stage reload audio per blaster (`Sunbeam` plasma pulse + charge chime, `Striker L` crisp 5.56 carbine snap + polymer reload, `Comet M` heavy 7.62 low-end boom + steel bolt rack), plus dry-fire empty clicks (`Empty`) and crit/normal hit confirmation (`Hit`).
+- **Combat HUD & Reliable Hit Counting (`TrainingHud`, `HoldFire`, `RoomRules`, `CameraDuel`, `MultiplayerRound`)**: Added circular `AIM` button, 30-segment ammo bar, center hitmarker flash, red edge damage vignette, instant pointer-down firing in `HoldFire` (without breaking test clicks), `ShieldRadius = 148` with `CritRadius = 62` (`25` dmg crit / `20` dmg outer shield), direct tap-on-shield aiming, and a live `RE-CENTER` button during Camera Duel.
+
+- **Camera -> Location Permission & Arena Motion (`ArenaMotionService`, `RoomScreen`)**: Requests Camera permission first, then Location permission (`ACCESS_FINE_LOCATION`) when entering `WI-FI ROOMS` (without blocking play if Location is denied). Syncs player arena displacement (`Move`) using `StepCounter` + orientation or accurate outdoor GPS (`<= 8m`), plus live target distance (`3 M`).
+- **Shared Virtual Pickups & HUD (`LootView`, `RoomRules`, `LanRoomService`, `TrainingHud`)**: Added atomic shared ammo (`+30` reserve) and health (`+25` HP) crates (`Loot.prefab`) with floating `2 M` circular pickup badges, `NEED AMMO` low-ammo alert, and `LIGHT` torch toggle.
+
+Verification on 16 December 2026:
+- `powershell -NoProfile -ExecutionPolicy Bypass -File .\M4.ps1 Prepare` exited 0 (rebuilt prefabs including `Shield.prefab` and `Loot.prefab`).
+- `powershell -NoProfile -ExecutionPolicy Bypass -File .\M4.ps1 EditMode` passed `24 passed, 0 failed` (including `AtomicLootCollectionAndArenaMoveSync`, `DuelHealthReductionWorksPastFiveSecondsAndSupportsTargetedMultiPlayer`, and `Loot` + `Shield` prefab validation).
+- `powershell -NoProfile -ExecutionPolicy Bypass -File .\M4.ps1 PlayMode -Preview` passed `6 passed, 0 failed` (`DeviceRoomTests.JoinPhoneHost` skipped without `RS_TEST_ADDRESS`), including `DuelRoomHealthReductionAndAds` and captured `Logs/M1-CameraDuel.png` showing `RivalTwo 50 HP • 3 M` and floating `AMMO 2 M` / `+HP 2 M` crates.
+- `powershell -NoProfile -ExecutionPolicy Bypass -File .\M4.ps1 Build` exited 0, producing `Builds/Android/RealityStrike-M4-DroneRush.apk` (77,410,452 bytes, SHA-256 `A4A64C590F87572B9D2407C3DD193FA05AF08A0EF5A2257E449F81627411C244`; `aapt` verified `CAMERA`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `INTERNET`).
+- Installed and launched on connected Redmi A5 (`863d005830483036345113154c377c`, `192.168.1.17`) and verified on-device: Android's sequential Location permission prompt (`GrantPermissionsActivity`), `LocationTracker` lifecycle, live `CAMERA DUEL` vs `DeviceRoomTests.JoinPhoneHost` (`1 passed, 0 failed`), floating `AMMO 2 M` and `+HP 2 M` 3D crates, `AIM` holo-sight crit hitmarker (`CRIT Studio +25`), rival HP reduction (`100 -> 80 -> 55 -> 0`), and match finish at `120` points. Samsung `RZ8R32G9HWL` was disconnected from USB at install time.
+
 ## Drone Rush multiplayer | 0.4.1 (7)
 
 The 0.4.0 two-phone round finished with matching results. Version 0.4.1 moves Android permission completion onto the player loop. It built, installed and rejoined the room on both phones with permission already granted. The first permission prompt has not been retested. The full offline check is still open. Unity reported four persistent allocations at Editor shutdown. Builds/Android/RealityStrike-M4-DroneRush.apk verified with v2 signing and SHA-256 540BB9E0617DABB6E464BA8F72B541DFFAE14733560C488A8B3FF17569E0B850.

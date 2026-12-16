@@ -945,6 +945,8 @@ MonoBehaviour:
   - {fileID: 4390933032359662596, guid: 671ef22cdb6c202469524cf523854f06, type: 3}
   - {fileID: 8417931790457101650, guid: 9baa69142d32a0c4a8c269e3073e02e8, type: 3}
   drone: {fileID: 9084036092647848955, guid: b57a1baf04341134a902424678a6f6d5, type: 3}
+  shieldPrefab: {fileID: 7060374146302114062, guid: a2de640d802385b4c9e1863f66f5c845, type: 3}
+  lootPrefab: {fileID: 1577846878693207014, guid: 6684a5e589da98341aae503f29d74673, type: 3}
 --- !u!114 &1986404018
 MonoBehaviour:
   m_ObjectHideFlags: 0

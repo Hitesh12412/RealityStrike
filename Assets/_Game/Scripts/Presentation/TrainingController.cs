@@ -18,6 +18,8 @@ namespace RealityStrike.Presentation
         [SerializeField] TrainingConfig config;
         [SerializeField] BlasterView[] loadout;
         [SerializeField] TargetView drone;
+        [SerializeField] ShieldView shieldPrefab;
+        [SerializeField] LootView lootPrefab;
 
         enum Phase { Waiting, Playing, Paused, Results, Leaving }
         Phase phase;
@@ -29,9 +31,11 @@ namespace RealityStrike.Presentation
         BlasterView[] instances;
         public int SelectedModel { get; private set; }
         Vector3 floor, side;
-        bool placed;
+        bool placed, multiplayer;
         int sequence;
-        float age, respawn;
+        float age, respawn, shotSpread;
+        Quaternion prevViewRotation;
+        bool hasPrevViewRotation;
         Camera View => source.View;
         public TrainingRound Round => round;
         public bool Playing => phase == Phase.Playing && (lan || source.Playable);
@@ -211,7 +215,7 @@ namespace RealityStrike.Presentation
 
         void Update()
         {
-            if (lan) { UpdateMultiplayer(); return; }
+            if (multiplayer) { if (lan) UpdateMultiplayer(); return; }
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 if (phase == Phase.Playing) Pause();
@@ -233,7 +237,25 @@ namespace RealityStrike.Presentation
                 if (Keyboard.current.rKey.wasPressedThisFrame) Reload();
                 if (Keyboard.current.qKey.wasPressedThisFrame) Swap();
                 if (Keyboard.current.spaceKey.wasPressedThisFrame) FireCenter();
+                if (Keyboard.current.eKey.wasPressedThisFrame) ToggleAim();
             }
+            if (Mouse.current?.rightButton.wasPressedThisFrame == true) ToggleAim();
+
+            if (blaster && View)
+            {
+                var vr = View.transform.rotation;
+                if (hasPrevViewRotation)
+                {
+                    var d = Quaternion.Inverse(prevViewRotation) * vr;
+                    d.ToAngleAxis(out float ang, out var ax);
+                    if (ang > 180f) ang -= 360f;
+                    var w = ax * (ang / Mathf.Max(Time.deltaTime, .005f));
+                    blaster.ApplyLookDelta(new Vector2(-w.y, w.x));
+                }
+                prevViewRotation = vr;
+                hasPrevViewRotation = true;
+            }
+            shotSpread = Mathf.MoveTowards(shotSpread, 0f, Time.unscaledDeltaTime * 3.2f);
 
             float dt = Time.deltaTime;
             bool charging = round.Reloading;
@@ -307,11 +329,45 @@ namespace RealityStrike.Presentation
             blaster.ReloadProgress = round.Reloading ? 1f - round.ReloadRemaining / config.Rules.ReloadSeconds : -1f;
             hud.Render(round,config.Rules,source.Mode == CameraMode.Tracked ? "AR" :
                 source.Mode == CameraMode.Editor ? "PREVIEW" : "CAMERA");
-            if (respawn > 0) return;
+            if (respawn > 0)
+            {
+                blaster.SetLaserDistance(7f, false);
+                hud.SetAimState(blaster.Aiming, shotSpread, false);
+                return;
+            }
             var screen = TargetScreen;
-            hud.ShowTarget(screen,Radius(screen),1f - age / config.TargetLifetime,View.pixelRect);
+            float r = Radius(screen);
+            hud.ShowTarget(screen,r,1f - age / config.TargetLifetime,View.pixelRect);
+            bool centered = screen.z > 0 && Vector2.Distance(View.pixelRect.center, screen) <= r;
+            blaster.SetLaserDistance(Vector3.Distance(View.transform.position, target.transform.position), centered);
+            hud.SetAimState(blaster.Aiming, shotSpread, centered);
             if (screen.z <= 0 || !View.pixelRect.Contains(screen))
                 hud.Hint("Turn back toward the placed drone.", Orange,.4f);
+        }
+
+        public void ToggleAim()
+        {
+            if (!Playing || !blaster) return;
+            blaster.Aiming = !blaster.Aiming;
+            hud.SetAimState(blaster.Aiming, shotSpread, false);
+        }
+
+        bool torchOn;
+        public void ToggleTorch()
+        {
+            torchOn = !torchOn;
+            hud.SetTorchState(torchOn);
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                using var cm = activity.Call<AndroidJavaObject>("getSystemService", "camera");
+                var ids = cm.Call<string[]>("getCameraIdList");
+                if (ids != null && ids.Length > 0) cm.Call("setTorchMode", ids[0], torchOn);
+            }
+            catch (System.Exception) { }
+#endif
         }
 
         public void FireCenter() => Fire(View.pixelRect.center);
@@ -322,16 +378,22 @@ namespace RealityStrike.Presentation
             if (lan) { MultiplayerShot(point); return; }
             if (!round.TryFire())
             {
-                if (round.Ammo == 0 && !round.Reloading) hud.Hint("Tap RELOAD for energy",Orange);
+                if (round.Ammo == 0 && !round.Reloading)
+                {
+                    blaster.EmptyClick();
+                    hud.Hint("Tap RELOAD for energy",Orange);
+                }
                 return;
             }
             var screen = TargetScreen;
             bool hit = respawn <= 0 && screen.z > 0 && View.pixelRect.Contains(screen) &&
                 Vector2.Distance(point,screen) <= Radius(screen) && round.HitTarget();
             blaster.Shot(hit);
+            shotSpread = Mathf.Min(1f, shotSpread + .42f);
             if (hit)
             {
                 RemoveDrone(true);
+                hud.FlashHit();
                 hud.Hint("+" + config.Rules.PointsPerHit + "    /    Drone tagged",Cyan,.8f);
             }
             else hud.Hint("Miss",IceText,.45f);
@@ -364,8 +426,10 @@ namespace RealityStrike.Presentation
         public void Pause()
         {
             if (phase != Phase.Playing) return;
+            if (blaster) blaster.Aiming = false;
             if (lan)
             {
+                if (lan.State?.duel==true) { ReleaseShield(); return; }
                 phase=Phase.Paused;
                 hud.Dialog("LIVE MATCH","Other players are still playing. The timer continues.","RESUME",Resume);
                 return;

@@ -21,7 +21,8 @@ namespace RealityStrike.Presentation
         Button ready,action;
         readonly Text[] players=new Text[4];
         readonly Button[] remove=new Button[4];
-        int capacity=4;
+        int capacity=2;
+        bool duel=true;
         string invite,endpointText;
         bool hosting;
         bool launching;
@@ -71,9 +72,15 @@ namespace RealityStrike.Presentation
             FieldLabels(f);
             alias=Field("PLAYER NAME",-317,66,396,14,"Pilot"+Random.Range(100,1000));
             port=Field("UDP PORT",-427,-58,176,5,"7777",true);
-            limitLabel=ui.Button(f,"4 PLAYERS",Middle,-214,-58,193,66,Ink,Cyan,()=>{
-                capacity=capacity==4?2:capacity+1;
-                limitLabel.text=capacity+" PLAYERS";
+            limitLabel=ui.Button(f,"DUEL  1v1",Middle,-214,-58,193,66,Ink,Cyan,()=>{
+                if (duel)
+                {
+                    if (capacity<4) capacity++;
+                    else { duel=false; capacity=2; }
+                }
+                else if (capacity==4) { capacity=2; duel=true; }
+                else capacity++;
+                limitLabel.text=duel ? (capacity==2?"DUEL  1v1":"ARENA  "+capacity+"P") : "DRONES  "+capacity+"P";
             },22).GetComponentInChildren<Text>();
             ip=Field("HOST IPv4",252,66,493,15,"");
             pin=Field("ROOM PIN",252,-58,493,6,"",true);
@@ -111,37 +118,54 @@ namespace RealityStrike.Presentation
             ui.Label(f,"02    /    JOIN A HOST",Middle,252,178,493,46,25,Color.white,true,TextAnchor.MiddleLeft);
         }
 
-        bool requestingCamera;
+        bool requestingPermissions;
 
 #if UNITY_ANDROID && !UNITY_EDITOR
-        System.Collections.IEnumerator RequestThenOpen(bool host)
+        System.Collections.IEnumerator RequestPermissionOnce(string permission)
         {
-            requestingCamera=true;
-            // Android can invoke these callbacks while the Unity player is resuming.
-            // Defer all GameObject and transport work to the main player loop.
-            var completion=new System.Threading.Tasks.TaskCompletionSource<bool>();
-            var callbacks=new UnityEngine.Android.PermissionCallbacks();
-            callbacks.PermissionGranted+=_=>completion.TrySetResult(true);
-            callbacks.PermissionDenied+=_=>completion.TrySetResult(false);
-            callbacks.PermissionRequestDismissed+=_=>completion.TrySetResult(false);
-            UnityEngine.Android.Permission.RequestUserPermission(UnityEngine.Android.Permission.Camera,callbacks);
-            float timeout=5;
+            var completion = new System.Threading.Tasks.TaskCompletionSource<bool>();
+            var callbacks = new UnityEngine.Android.PermissionCallbacks();
+            callbacks.PermissionGranted += _ => completion.TrySetResult(true);
+            callbacks.PermissionDenied += _ => completion.TrySetResult(false);
+            callbacks.PermissionRequestDismissed += _ => completion.TrySetResult(false);
+            UnityEngine.Android.Permission.RequestUserPermission(permission, callbacks);
+            float timeout = 6f;
             do
             {
                 yield return null;
-                if (UnityEngine.Application.isFocused) timeout-=Time.unscaledDeltaTime;
-            } while (!UnityEngine.Application.isFocused || (!completion.Task.IsCompleted && timeout>0));
+                if (UnityEngine.Application.isFocused) timeout -= Time.unscaledDeltaTime;
+            } while (!UnityEngine.Application.isFocused || (!completion.Task.IsCompleted && timeout > 0f));
             yield return null;
-            requestingCamera=false;
+        }
+
+        System.Collections.IEnumerator RequestThenOpen(bool host)
+        {
+            requestingPermissions = true;
+            // Step 1: Camera permission for live AR / target view
+            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera))
+            {
+                notice.color = IceText;
+                notice.text = "Camera access displays your play area and virtual targets.";
+                yield return RequestPermissionOnce(UnityEngine.Android.Permission.Camera);
+            }
+            // Step 2: Location permission for compass/GPS alignment & nearby Wi-Fi rooms
+            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.FineLocation))
+            {
+                notice.color = IceText;
+                notice.text = "Location & compass help orient nearby players on your local Wi-Fi.";
+                yield return RequestPermissionOnce(UnityEngine.Android.Permission.FineLocation);
+            }
+            requestingPermissions = false;
             OpenRoom(host);
         }
 #endif
 
         void Connect(bool host)
         {
-            if (room.Busy || requestingCamera) return;
+            if (room.Busy || requestingPermissions) return;
 #if UNITY_ANDROID && !UNITY_EDITOR
-            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera))
+            if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera) ||
+                !UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.FineLocation))
             {
                 StartCoroutine(RequestThenOpen(host));
                 return;
@@ -159,7 +183,7 @@ namespace RealityStrike.Presentation
             if (!ushort.TryParse(port.text,out var p)) { room.Close("Enter a port from 1024 to 65535."); return; }
             invite=host ? Random.Range(100000,1000000).ToString() : pin.text;
             endpointText=address+" : "+p;
-            room.Open(host,address,p,alias.text.Trim(),invite,capacity);
+            room.Open(host,address,p,alias.text.Trim(),invite,capacity,duel);
             Refresh();
         }
 
@@ -178,7 +202,7 @@ namespace RealityStrike.Presentation
         void Update()
         {
             if (launching) return;
-            if (room.State?.phase==RoomPhase.Countdown || room.State?.phase==RoomPhase.Running)
+            if (room.State?.phase==RoomPhase.Aligning || room.State?.phase==RoomPhase.Countdown || room.State?.phase==RoomPhase.Running)
             {
                 launching=true;
                 room.PlayingScene=true;
@@ -200,10 +224,11 @@ namespace RealityStrike.Presentation
             if (state==null)
             {
                 notice.text=room.Error ?? (room.Busy ? "Connecting to host...   /   Back to cancel" :
-                    "Join the same Wi-Fi. Your camera stays local. Tap shared drones to score.");
+                    "Use the same Wi-Fi. Tap DUEL to switch modes. Camera images stay on your phone.");
                 return;
             }
-            notice.text="DRONE RUSH    /    60 seconds    /    First to tag each drone scores 10 points";
+            notice.text=state.duel ? "CAMERA DUEL    /    Ready opts you into a 1v1 shield match. Stay in place." :
+                "DRONE RUSH    /    60 seconds    /    First to tag each drone scores 10 points";
             endpoint.text=endpointText+(hosting?"      PIN   "+invite:"")+"      "+state.seats.Length+" / "+state.capacity+" PLAYERS";
             bool waiting=state.phase==RoomPhase.Lobby;
             bool ended=state.phase==RoomPhase.Finished || state.phase==RoomPhase.Aborted;
@@ -217,7 +242,7 @@ namespace RealityStrike.Presentation
                 remove[i].gameObject.SetActive(hosting && waiting && s!=null && s.id!=0);
             }
             phase.text=state.phase.ToString().ToUpperInvariant();
-            guide.text=waiting ? (state.CanStart?"All players ready":"Need 2+ players, all ready") :
+            guide.text=waiting ? (state.CanStart?"All players ready":state.duel?"Both players must opt in":"Need 2+ players, all ready") :
                 ended ? (state.phase==RoomPhase.Aborted?"Player disconnected":"Timer complete") :
                 Mathf.Max(0,Mathf.CeilToInt((float)(state.endTime-room.Now)))+" seconds";
             ready.gameObject.SetActive(waiting);

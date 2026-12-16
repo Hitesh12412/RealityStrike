@@ -25,6 +25,7 @@ namespace RealityStrike.Presentation
             lan=Object.FindObjectsByType<LanRoomService>(FindObjectsInactive.Exclude)
                 .FirstOrDefault(service=>service.PlayingScene);
             if (!lan) return false;
+            multiplayer=true;
             phase=Phase.Waiting;
             blaster.gameObject.SetActive(false);
             target.gameObject.SetActive(false);
@@ -36,7 +37,8 @@ namespace RealityStrike.Presentation
             if (UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera))
 #endif
                 source.UseCamera();
-            hud.Dialog("DRONE RUSH","Tap the drone first to score 10 points.",null,null);
+            if (lan.State?.duel==true) PrepareDuel(ui);
+            else hud.Dialog("DRONE RUSH","Tap the drone first to score 10 points.",null,null);
             return true;
         }
 
@@ -54,9 +56,20 @@ namespace RealityStrike.Presentation
             }
             if (state.phase==RoomPhase.Finished || state.phase==RoomPhase.Aborted)
             {
+                foreach (var t in duelTargets)
+                {
+                    if (t.Marker) t.Marker.gameObject.SetActive(false);
+                    if (t.Shield3D) t.Shield3D.gameObject.SetActive(false);
+                }
+                foreach (var l in duelLoot)
+                {
+                    if (l.Badge) l.Badge.gameObject.SetActive(false);
+                    if (l.View3D) l.View3D.gameObject.SetActive(false);
+                }
                 if (phase!=Phase.Results) ShowResults(state);
                 return;
             }
+            if (state.duel && UpdateDuel(state)) return;
             if (state.phase==RoomPhase.Countdown)
             {
                 int tick=Mathf.Clamp(Mathf.CeilToInt((float)(state.endTime-lan.Now)),1,3);
@@ -81,17 +94,19 @@ namespace RealityStrike.Presentation
                 blaster.gameObject.SetActive(true);
                 hud.SetActive(true);
                 standings.transform.parent.gameObject.SetActive(true);
-                hud.Hint("Tap the moving drone before your friends!",Cyan,2);
-                Debug.Log("Drone Rush started");
+                hud.Hint(state.duel?"Aim through the sight or center a shield and FIRE":"Tap the moving drone before your friends!",Cyan,2);
+                Debug.Log(state.duel?"Camera Duel started":"Drone Rush started");
             }
             SizePreview();
+            shotSpread=Mathf.MoveTowards(shotSpread,0,Time.unscaledDeltaTime*3.2f);
             double now=lan.Now;
-            if (visibleDrone!=state.drone)
+            if (!state.duel && visibleDrone!=state.drone)
             {
                 if (visibleDrone>=0)
                 {
                     bool tagged=!string.IsNullOrEmpty(state.lastTag);
                     target.Pop(tagged);
+                    if (tagged && state.lastTag==me.alias) hud.FlashHit();
                     hud.Hint(!tagged ? "Drone escaped    -10 HP" :
                         state.lastTag==me.alias ? "You scored    +10" : state.lastTag+"    +10",tagged?Cyan:Red,.85f);
                 }
@@ -99,7 +114,7 @@ namespace RealityStrike.Presentation
                 respawn=1;
                 hud.HideLifespan();
             }
-            if (now>=state.spawn)
+            if (!state.duel && now>=state.spawn)
             {
                 var point=View.ViewportToWorldPoint(new Vector3((float)state.X(now),(float)state.Y(now),2.1f));
                 target.transform.SetPositionAndRotation(point,View.transform.rotation);
@@ -109,9 +124,14 @@ namespace RealityStrike.Presentation
                     target.gameObject.SetActive(true);
                     respawn=0;
                 }
-                hud.ShowTarget(TargetScreen,Radius(TargetScreen),Mathf.Clamp01(1-(float)((now-state.spawn)/RoomState.Lifetime)),View.pixelRect);
+                var screen=TargetScreen;
+                float r=Radius(screen);
+                hud.ShowTarget(screen,r,Mathf.Clamp01(1-(float)((now-state.spawn)/RoomState.Lifetime)),View.pixelRect);
+                bool lockedOn=screen.z>0 && Vector2.Distance(View.pixelRect.center,screen)<=r;
+                blaster.SetLaserDistance(2.1f,lockedOn);
+                hud.SetAimState(blaster.Aiming,shotSpread,lockedOn);
             }
-            if (rendered!=state || lastPoints!=me.score || lastEnergy!=me.ammo || lastBoardDrone!=state.drone)
+            if (!state.duel && (rendered!=state || lastPoints!=me.score || lastEnergy!=me.ammo || lastBoardDrone!=state.drone))
             {
                 rendered=state;
                 lastPoints=me.score;
@@ -128,6 +148,8 @@ namespace RealityStrike.Presentation
             if (me.Out) hud.Hint("Out of play    /    Watching the match",Orange,.5f);
             if (Keyboard.current?.spaceKey.wasPressedThisFrame==true) FireCenter();
             if (Keyboard.current?.rKey.wasPressedThisFrame==true) Reload();
+            if (Keyboard.current?.eKey.wasPressedThisFrame==true || Mouse.current?.rightButton.wasPressedThisFrame==true) ToggleAim();
+            if (Keyboard.current?.qKey.wasPressedThisFrame==true) Swap();
         }
 
         int lastBoardDrone=-1;
@@ -136,11 +158,48 @@ namespace RealityStrike.Presentation
         {
             var me=LocalSeat;
             if (me==null || me.Out || me.reloadEnd>0 || respawn>0 || Time.unscaledTime<nextFire) return;
-            if (me.ammo<=0) { hud.Hint("Tap RELOAD",Orange); return; }
+            if (me.ammo<=0)
+            {
+                nextFire=Time.unscaledTime+.18f;
+                blaster.EmptyClick();
+                hud.Hint("Tap RELOAD",Orange);
+                return;
+            }
+            if (lan.State.duel)
+            {
+                if (!source.Playable || !ReadDirection(out var direction)) return;
+                Vector2 aimOffset = blaster.Aiming || View.pixelRect.height <= 0f
+                    ? Vector2.zero
+                    : (point - View.pixelRect.center) / View.pixelRect.height;
+                if (!FindAimedTarget(direction,aimOffset,out var aimed,out var offset))
+                {
+                    nextFire=Time.unscaledTime+blaster.Interval;
+                    blaster.Shot(false);
+                    shotSpread=Mathf.Min(1f,shotSpread+.4f);
+                    lan.Play(SelectedModel,0,0,ulong.MaxValue);
+                    hud.Hint("No target — tap RE-CENTER",IceText,.45f);
+                    return;
+                }
+                int x=Mathf.Clamp(500+Mathf.RoundToInt(offset.x*1000),0,1000);
+                int y=Mathf.Clamp(500+Mathf.RoundToInt(offset.y*1000),0,1000);
+                bool centered=RoomRules.InShield(x,y);
+                bool crit=RoomRules.InCrit(x,y);
+                nextFire=Time.unscaledTime+blaster.Interval;
+                lan.Play(SelectedModel,x,y,aimed.SeatId);
+                blaster.Shot(centered);
+                shotSpread=Mathf.Min(1f,shotSpread+.42f);
+                if (centered) hud.FlashHit(crit);
+                else hud.Hint("Miss",IceText,.35f);
+                return;
+            }
             nextFire=Time.unscaledTime+blaster.Interval;
             var p=View.ScreenToViewportPoint(point);
+            var screen=TargetScreen;
+            bool droneHit=respawn<=0 && screen.z>0 && View.pixelRect.Contains(screen) &&
+                Vector2.Distance(point,screen)<=Radius(screen);
             lan.Play(SelectedModel,Mathf.RoundToInt(p.x*1000),Mathf.RoundToInt(p.y*1000));
-            blaster.Shot(false);
+            blaster.Shot(droneHit);
+            shotSpread=Mathf.Min(1f,shotSpread+.4f);
         }
 
         void ShowResults(RoomState state)
@@ -149,16 +208,27 @@ namespace RealityStrike.Presentation
             source.Stop();
             standings.transform.parent.gameObject.SetActive(false);
             target.gameObject.SetActive(false);
+            blaster.Aiming=false;
             blaster.gameObject.SetActive(false);
-            var table=state.seats.OrderByDescending(s=>s.score).ToArray();
+            foreach (var t in duelTargets)
+            {
+                if (t.Marker) t.Marker.gameObject.SetActive(false);
+                if (t.Shield3D) t.Shield3D.gameObject.SetActive(false);
+            }
+            foreach (var l in duelLoot)
+            {
+                if (l.Badge) l.Badge.gameObject.SetActive(false);
+                if (l.View3D) l.View3D.gameObject.SetActive(false);
+            }
+            var table=state.seats.OrderByDescending(s=>s.health).ThenByDescending(s=>s.score).ToArray();
             bool aborted=state.phase==RoomPhase.Aborted;
             string title=aborted?"MATCH STOPPED":
-                table.Length>1 && table[0].score==table[1].score ? "DRAW" :
+                table.Length>1 && table[0].score==table[1].score && table[0].health==table[1].health ? "DRAW" :
                 table[0].id==lan.LocalId ? "YOU WIN" : table[0].alias+" WINS";
             string ranks=aborted?"A player disconnected.":string.Join("\n",table.Select((s,i)=>
                 $"{i+1}.    {s.alias}     {s.score} pts     {s.health} HP"));
             hud.Dialog(title,ranks,lan.Hosting?"REMATCH":"WAITING FOR HOST",lan.Hosting?lan.ResetLobby:null);
-            Debug.Log($"Drone Rush {state.phase} scores {string.Join("/",table.Select(s=>s.score))}");
+            Debug.Log($"LAN {state.phase} scores {string.Join("/",table.Select(s=>s.score))}");
         }
     }
 }

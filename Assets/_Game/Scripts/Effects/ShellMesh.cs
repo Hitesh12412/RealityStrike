@@ -25,7 +25,7 @@ namespace RealityStrike.Effects
 
         // Revolve a chamfered profile around Z. The front of the model faces local -Z.
         internal void Ring(Color32 color, float inner, float outer, float front, float back,
-            float bevel = .002f, float angle = 0f, float arc = 360f)
+            float bevel = .002f, float angle = 0f, float arc = 360f, int segmentsOverride = 0)
         {
             float b = Mathf.Min(bevel, .45f * (outer - inner), .45f * (back - front));
             float hole = inner == 0f ? 0f : b;
@@ -35,7 +35,7 @@ namespace RealityStrike.Effects
                 new(outer, back - b), new(outer - b, back), new(inner + hole, back),
                 new(inner, back - hole), new(inner, front + hole)
             };
-            int segments = Mathf.Max(1, Mathf.CeilToInt(arc / (outer > .06f ? 7.5f : 15f)));
+            int segments = segmentsOverride > 0 ? segmentsOverride : Mathf.Max(1, Mathf.CeilToInt(arc / (outer > .06f ? 7.5f : 15f)));
             var radials = new Vector3[segments + 1];
             for (int i = 0; i <= segments; i++)
             {

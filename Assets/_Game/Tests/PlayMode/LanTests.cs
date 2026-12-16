@@ -81,5 +81,63 @@ namespace RealityStrike.Tests
                 Object.Destroy(host.gameObject);
             }
         }
+
+        [UnityTest]
+        public IEnumerator DuelRoomHealthReductionAndAds()
+        {
+            yield return SceneManager.LoadSceneAsync("NetworkSandbox");
+            var host=Object.FindAnyObjectByType<LanRoomService>();
+            var client=new GameObject("DuelClient").AddComponent<LanRoomService>();
+            Object.DontDestroyOnLoad(client.gameObject);
+            try
+            {
+                const string ip="127.0.0.1";
+                const ushort port=35781;
+                host.Open(true,ip,port,"HostOne","123456",2,true);
+                Assert.IsNotNull(host.State,host.Error);
+                client.Open(false,ip,port,"RivalTwo","123456");
+                yield return Until(()=>client.State?.seats.Length==2,client,"duel roster");
+                host.Ready(true);
+                client.Ready(true);
+                yield return Until(()=>host.State.CanStart,host,"duel ready");
+                host.Begin();
+                yield return Until(()=>client.State?.phase==RoomPhase.Aligning,client,"duel align");
+                yield return Until(()=>Object.FindAnyObjectByType<TrainingController>()!=null,host,"duel scene");
+                var game=Object.FindAnyObjectByType<TrainingController>();
+                Assert.IsNotNull(game);
+                yield return null;
+                game.LockShield();
+                client.Align(true);
+                yield return Until(()=>client.State?.phase==RoomPhase.Countdown,client,"duel countdown");
+                yield return Until(()=>client.State?.phase==RoomPhase.Running,client,"duel running");
+                yield return Until(()=>game.Playing,host,"duel playable");
+
+                // Test ADS toggle preserves camera pose and reduces rival health on fire
+                var camRot=Camera.main.transform.rotation;
+                game.ToggleAim();
+                yield return new WaitForSeconds(.25f);
+                var blaster=Object.FindAnyObjectByType<Effects.BlasterView>();
+                Assert.Greater(blaster.AimBlend,.5f);
+                Assert.Less(Quaternion.Angle(camRot,Camera.main.transform.rotation),.001f);
+
+                game.FireCenter();
+                yield return Until(()=>client.State?.seats[1].health==75,client,"first duel hit");
+                Assert.AreEqual(25,client.State.seats[0].score);
+
+                // Ensure shots continue working past 5 seconds of match time
+                yield return new WaitForSeconds(5.2f);
+                game.FireCenter();
+                yield return Until(()=>client.State?.seats[1].health==50,client,"post-5s duel hit");
+
+                yield return LaunchTests.Preview("CameraDuel");
+            }
+            finally
+            {
+                client.Close();
+                host.Close();
+                Object.Destroy(client.gameObject);
+                Object.Destroy(host.gameObject);
+            }
+        }
     }
 }

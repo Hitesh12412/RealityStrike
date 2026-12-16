@@ -30,6 +30,7 @@ namespace RealityStrike.Tests
                 bool played=false;
                 while (peer.State!=null && Time.realtimeSinceStartup<deadline)
                 {
+                    if (peer.State.phase==RoomPhase.Aligning) peer.Align(true);
                     if (peer.State.phase==RoomPhase.Running && !played)
                     {
                         played=true;

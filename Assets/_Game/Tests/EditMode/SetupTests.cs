@@ -43,7 +43,7 @@ namespace RealityStrike.Tests
             foreach (var scene in scenes)
                 Assert.IsNotNull(AssetDatabase.LoadAssetAtPath<SceneAsset>(scene.path));
             Assert.AreEqual("Assets/_Game/Scenes/ARGameplay.unity", scenes[4].path);
-            foreach (var id in new[] { "Sunbeam", "Orbit", "StrikerL", "CometM" })
+            foreach (var id in new[] { "Sunbeam", "Orbit", "StrikerL", "CometM", "Shield", "Loot" })
             {
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Game/Prefabs/" + id + ".prefab");
                 Assert.IsNotNull(prefab);

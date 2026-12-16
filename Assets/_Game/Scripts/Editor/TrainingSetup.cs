@@ -26,6 +26,8 @@ namespace RealityStrike.Editor
         static readonly string[] ModelsPaths = {Root + "Prefabs/Sunbeam.prefab",
             Root + "Prefabs/StrikerL.prefab", Root + "Prefabs/CometM.prefab"};
         const string Marker = Root + "Prefabs/Orbit.prefab";
+        const string Shield = Root + "Prefabs/Shield.prefab";
+        const string Loot = Root + "Prefabs/Loot.prefab";
         const string Rules = Root + "Config/Training.asset";
         const string MenuScene = Root + "Scenes/MainMenu.unity";
         const string GameScene = Root + "Scenes/ARGameplay.unity";
@@ -38,6 +40,8 @@ namespace RealityStrike.Editor
         {
             for (int i=0;i<ModelsPaths.Length;i++) BlasterView.CreatePrefab(ModelsPaths[i],i);
             TargetView.CreatePrefab(Marker);
+            ShieldView.CreatePrefab(Shield);
+            LootView.CreatePrefab(Loot);
             AssetDatabase.SaveAssets();
         }
 
@@ -56,7 +60,7 @@ namespace RealityStrike.Editor
 
         static void PrepareTraining()
         {
-            if (ModelsPaths.Any(path => !File.Exists(path)) || !File.Exists(Marker)) Models();
+            Models();
             if (!File.Exists(Rules)) AssetDatabase.CreateAsset(ScriptableObject.CreateInstance<TrainingConfig>(),Rules);
             foreach (string preset in new[] {"Mobile", "PC"})
             {
@@ -114,6 +118,12 @@ namespace RealityStrike.Editor
             for (int i=0;i<array.arraySize;i++)
                 array.GetArrayElementAtIndex(i).objectReferenceValue =
                     Asset<GameObject>(ModelsPaths[i]).GetComponent<BlasterView>();
+            var shieldProp = serialized.FindProperty("shieldPrefab");
+            if (shieldProp != null)
+                shieldProp.objectReferenceValue = Asset<GameObject>(Shield).GetComponent<ShieldView>();
+            var lootProp = serialized.FindProperty("lootPrefab");
+            if (lootProp != null)
+                lootProp.objectReferenceValue = Asset<GameObject>(Loot).GetComponent<LootView>();
             if (serialized.ApplyModifiedPropertiesWithoutUndo()) Save(path);
         }
 

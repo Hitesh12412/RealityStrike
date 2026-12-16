@@ -69,7 +69,7 @@ namespace RealityStrike.Networking
             return null;
         }
 
-        public void Open(bool host,string ip,ushort port,string alias,string pin,int capacity=4)
+        public void Open(bool host,string ip,ushort port,string alias,string pin,int capacity=4,bool duel=false)
         {
             if (Busy) return;
             Error=failure=null;
@@ -105,7 +105,7 @@ namespace RealityStrike.Networking
             root.SetActive(true);
             if (host)
             {
-                rules=new RoomRules(pin,capacity);
+                rules=new RoomRules(pin,capacity,duel);
                 manager.ConnectionApprovalCallback=Approve;
             }
             manager.OnTransportFailure+=TransportFailed;
@@ -158,11 +158,10 @@ namespace RealityStrike.Networking
         void Receive(ulong sender, FastBufferReader reader)
         {
             int count=reader.Length-reader.Position;
-            if (count<=0 || count>(Hosting ? 96 : 1200)) return;
+            if (count<=0 || count>(Hosting ? 128 : 2400)) return;
             if (Hosting)
             {
-                if (sender==0 || requests.TryGetValue(sender,out var last) && Time.realtimeSinceStartup-last<.035f) return;
-                requests[sender]=Time.realtimeSinceStartup;
+                if (sender==0) return;
             }
             else if (sender!=NetworkManager.ServerClientId) return;
             var bytes=new byte[count];
@@ -172,11 +171,28 @@ namespace RealityStrike.Networking
             {
                 var fields=text.Split('|');
                 if (fields.Length<3 || fields[0]!=State.session || !int.TryParse(fields[1],out int epoch)) return;
+                if (fields.Length==3 && (fields[2]=="lock" || fields[2]=="release"))
+                {
+                    dirty |= rules.Align(sender,epoch,fields[2]=="lock",Now);
+                    return;
+                }
+                if (requests.TryGetValue(sender,out var last) && Time.realtimeSinceStartup-last<.035f) return;
+                requests[sender]=Time.realtimeSinceStartup;
                 if (fields.Length==3 && (fields[2]=="1" || fields[2]=="0"))
                     dirty |= rules.Ready(sender,epoch,fields[2]=="1");
-                if (fields.Length==7 && int.TryParse(fields[2],out int seq) && int.TryParse(fields[3],out int drone) &&
+                if (fields.Length==4 && fields[2]=="l" && int.TryParse(fields[3],out int lootId))
+                    dirty |= rules.CollectLoot(sender,epoch,lootId,Now);
+                if (fields.Length==6 && fields[2]=="m" &&
+                    float.TryParse(fields[3],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float px) &&
+                    float.TryParse(fields[4],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float py) &&
+                    float.TryParse(fields[5],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float pz))
+                    dirty |= rules.Move(sender,epoch,px,py,pz);
+                if ((fields.Length==7 || fields.Length==8) && int.TryParse(fields[2],out int seq) && int.TryParse(fields[3],out int drone) &&
                     int.TryParse(fields[4],out int model) && int.TryParse(fields[5],out int x) && int.TryParse(fields[6],out int y))
-                    dirty |= rules.Play(sender,epoch,seq,drone,model,x,y,Now);
+                {
+                    ulong target = fields.Length==8 && ulong.TryParse(fields[7],out var parsed) ? parsed : ulong.MaxValue;
+                    dirty |= rules.Play(sender,epoch,seq,drone,model,x,y,Now,target);
+                }
                 return;
             }
             try
@@ -189,12 +205,34 @@ namespace RealityStrike.Networking
             catch (ArgumentException) { failure="Invalid room data."; }
         }
 
-        public void Play(int model,int x=0,int y=0)
+        public void Align(bool active)
+        {
+            if (State==null || !State.duel) return;
+            if (Hosting) dirty |= rules.Align(0,State.epoch,active,Now);
+            else Send(0,State.session+"|"+State.epoch+"|"+(active?"lock":"release"));
+        }
+
+        public void Move(Vector3 pos)
+        {
+            if (State==null || !State.duel || State.phase!=RoomPhase.Running) return;
+            if (Hosting) dirty |= rules.Move(0,State.epoch,pos.x,pos.y,pos.z);
+            else Send(0,string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "{0}|{1}|m|{2:F2}|{3:F2}|{4:F2}",State.session,State.epoch,pos.x,pos.y,pos.z));
+        }
+
+        public void CollectLoot(int lootId)
+        {
+            if (State==null || !State.duel || State.phase!=RoomPhase.Running) return;
+            if (Hosting) dirty |= rules.CollectLoot(0,State.epoch,lootId,Now);
+            else Send(0,$"{State.session}|{State.epoch}|l|{lootId}");
+        }
+
+        public void Play(int model,int x=0,int y=0,ulong target=ulong.MaxValue)
         {
             if (State==null || State.phase!=RoomPhase.Running) return;
             int seq=++command;
-            if (Hosting) dirty |= rules.Play(0,State.epoch,seq,State.drone,model,x,y,Now);
-            else Send(0,$"{State.session}|{State.epoch}|{seq}|{State.drone}|{model}|{x}|{y}");
+            if (Hosting) dirty |= rules.Play(0,State.epoch,seq,State.drone,model,x,y,Now,target);
+            else Send(0,$"{State.session}|{State.epoch}|{seq}|{State.drone}|{model}|{x}|{y}|{target}");
         }
 
         public void Ready(bool ready)
@@ -253,7 +291,7 @@ namespace RealityStrike.Networking
                 else Destroy(root);
             }
             manager=null;
-            Hosting=dirty=false;
+            Hosting=dirty=PlayingScene=false;
             HostInvite=null;
             State=null;
             rules=null;
