@@ -8,7 +8,8 @@
 | Redmi A5 host and Unity Editor client | Passed on private Wi-Fi and wired LAN. Both names and ready states were visible, countdown ran, both peers reached Running and Finished, and the phone freed the slot after the client exited. Logs/Phone.xml records the Editor result. |
 | Address entry on Redmi | Passed with individual input events. A fast automated text injection dropped one digit. Unity warned about the Game Activity keyboard. Check the displayed address before joining. |
 | Editor loopback | Passed wrong PIN rejection, join, ready, countdown, running, abort on client leave, reconnect and host shutdown. |
-| Two real phones, no internet | Pending. Only one authorized phone was present. The LAN run had mobile data enabled. Android client, hotspot and iOS remain unverified. |
+| Redmi A5 host and vivo V2355 Android 16 client | Passed on the same Wi-Fi with 0.2.0 (5). Both showed the two aliases, ready status, Running and Finished. Host reset to the lobby with both players listed. The vivo USB connection dropped after completion. Redacted captures are in Builds/Android/M2-Redmi-finished.png and M2-vivo-finished.png. |
+| Two real phones, no internet | Pending. Both phones had mobile data enabled. Hotspot and iOS remain unverified. |
 
 ## M1 loadout | Redmi A5, Android 15, 16 December 2026
 

@@ -2,7 +2,7 @@
 
 ## M2 direct LAN rooms | 0.2.0 (5)
 
-Branch milestone/m2-lan. The two-phone offline gate is open. The Redmi A5 hosted a complete 30-second room test with a Unity Editor client over the LAN. Only one physical phone was connected and mobile data was enabled. See DeviceTestMatrix.md.
+Branch milestone/m2-lan. The Redmi A5 hosted complete 30-second room tests with a Unity Editor client and then a vivo V2355 phone over the LAN. Both phones reached Finished. The offline check remains pending because mobile data was enabled. See DeviceTestMatrix.md.
 
 - NetworkSandbox is reached from Wi-Fi Rooms. RoomRules handles admission, readiness and host-controlled lobby, countdown, running, finished and aborted states. LanRoomService uses NGO 3.3.0 and Unity Transport 6.7.0. It sends reliable roster and phase updates and uses network time for the timer. Only the sender's own readiness can be requested. No AR, score replication or discovery in this scene.
 - The manual address, port and generated six-digit PIN identify a private session. The session identifier and epoch scope ready messages. PINs are not encryption. Use a trusted private network. Backgrounding exits the room. The default limit is four including the host.
