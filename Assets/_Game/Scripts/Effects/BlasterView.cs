@@ -309,7 +309,7 @@ namespace RealityStrike.Effects
             float cantYaw = IsPistol ? -38f * cantIn + 10f * draw : 20f * cantIn + 6f * present;
             float cantPitch = IsPistol ? -9f * cantIn + 6f * draw : -13f * cantIn + 4f * draw;
             Vector3 cantShift = IsPistol
-                ? new Vector3(.039f * cantIn, .039f * cantIn - .042f * draw + .046f * present, .069f * cantIn)
+                ? new Vector3(.039f * cantIn, .039f * cantIn - .042f * draw + .130f * present, .096f * cantIn + .062f * present)
                 : new Vector3(-.057f * cantIn, .02f * cantIn - .032f * draw, .073f * cantIn);
             cantShift += new Vector3(0, .013f * magSeatBump, -.012f * slideRack);
 

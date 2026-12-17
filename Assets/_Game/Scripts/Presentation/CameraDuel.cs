@@ -124,12 +124,12 @@ namespace RealityStrike.Presentation
                 foreach (var item in state.loot)
                 {
                     int lootId = item.id;
-                    var badge = Panel(duelContainer, "Loot_" + item.id, Middle, 0, 0, 86, 86,
-                        new Color32(34, 96, 185, 225), 0, 43);
-                    Panel(badge.transform, "Rim", Middle, 0, 0, 82, 82, Cyan, 0, 3);
+                    var badge = Panel(duelContainer, "Loot_" + item.id, Middle, 0, 0, 76, 76,
+                        new Color32(12, 26, 38, 184), 0, 38);
+                    Panel(badge.transform, "Rim", Middle, 0, 0, 76, 76, IceText, 0, 2);
                     string icon = item.kind == 0 ? "AMMO" : "+HP";
-                    duelUi.Label(badge.transform, icon, Middle, 0, 8, 72, 28, 17, Color.white, true);
-                    var distLabel = duelUi.Label(badge.transform, "2 M", Middle, 0, -16, 70, 24, 16, Cyan);
+                    duelUi.Label(badge.transform, icon, Middle, 0, 8, 70, 24, 15, Color.white);
+                    var distLabel = duelUi.Label(badge.transform, "2 M", Middle, 0, -16, 70, 22, 14, IceText);
                     Clickable(badge, () => lan.CollectLoot(lootId));
                     badge.gameObject.SetActive(false);
 
@@ -137,6 +137,7 @@ namespace RealityStrike.Presentation
                     if (lootPrefab)
                     {
                         view3D = Instantiate(lootPrefab);
+                        view3D.transform.localScale *= .48f;
                         view3D.gameObject.SetActive(false);
                     }
                     float yawOffset = idx == 0 ? -24f : 24f;
@@ -453,6 +454,7 @@ namespace RealityStrike.Presentation
                     {
                         hud.FlashHit(t.LastHealth - rival.health >= 25);
                         if (rival.health == 0) hud.Hint(rival.alias + " ELIMINATED", Cyan, .95f);
+                        else hud.Hint($"{rival.alias}   {state.lastZone?.Replace("|", "  -")}", IceText, .6f);
                     }
                     t.LastHealth = rival.health;
                     t.Label.text = $"{rival.alias}   {rival.health} HP";

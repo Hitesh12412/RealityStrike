@@ -132,6 +132,9 @@ namespace RealityStrike.Tests
                 // Test firing Viper 2011 + verify camera stays untouched & muzzle flash/recoil fires cleanly
                 var pose = Camera.main.transform.rotation;
                 var model = Object.FindAnyObjectByType<BlasterView>();
+                var glove = model.GetComponentInChildren<TacticalHandRig>().GetComponentInChildren<SkinnedMeshRenderer>();
+                Assert.IsNotNull(glove);
+                Assert.AreEqual(2, glove.sharedMesh.blendShapeCount);
                 var shell = model.transform.GetChild(0);
                 var rest = shell.localRotation;
                 game.Fire(game.TargetScreen);
@@ -161,7 +164,7 @@ namespace RealityStrike.Tests
                 Click("Reload");
                 Click("Swap");
                 Assert.AreEqual(3,game.SelectedModel);
-                yield return Preview("ViperReload", 0.85f);
+                yield return Preview("ViperReload", .995f);
                 yield return new WaitForSeconds(.85f);
                 // Cycle through loadout models without resetting round (2 shots fired -> reserve 90 -> 88!)
                 Click("Swap");

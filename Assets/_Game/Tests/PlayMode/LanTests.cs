@@ -11,6 +11,18 @@ namespace RealityStrike.Tests
 {
     public class LanTests
     {
+        // Assertions in nested coroutines may bypass the outer finally block.
+        [UnityTearDown]
+        public IEnumerator CloseTestPeers()
+        {
+            foreach (var room in Object.FindObjectsByType<LanRoomService>(FindObjectsInactive.Include))
+            {
+                room.Close();
+                Object.Destroy(room.gameObject);
+            }
+            yield return null;
+        }
+
         static IEnumerator Until(System.Func<bool> condition,LanRoomService peer,string step)
         {
             float deadline=Time.realtimeSinceStartup+12;
